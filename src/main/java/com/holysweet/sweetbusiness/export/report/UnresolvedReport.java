@@ -1,20 +1,20 @@
 package com.holysweet.sweetbusiness.export.report;
 
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidResource;
 import com.holysweet.sweetbusiness.evaluation.recipe.UnresolvedImpactEvaluator;
 import com.holysweet.sweetbusiness.evaluation.recipe.UnresolvedImpactEvaluator.BlockedRecipe;
 import com.holysweet.sweetbusiness.export.ExportData;
 import com.holysweet.sweetbusiness.export.ExportReport;
-import com.holysweet.sweetbusiness.recipe.RecipeIndex;
+import com.holysweet.sweetbusiness.valuation.EconomyInputs;
+import com.holysweet.sweetbusiness.valuation.EconomyResult;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import com.holysweet.sweetbusiness.valuation.ValueMath;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
-import com.holysweet.sweetbusiness.valuation.EconomyInputs.IngredientInput;
-import com.holysweet.sweetbusiness.valuation.EconomyInputs.RecipeInput;
-import net.minecraft.core.registries.BuiltInRegistries;
+import com.holysweet.sweetbusiness.valuation.recipe.ProductionGraph;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,8 +26,8 @@ import java.util.Set;
 
 public final class UnresolvedReport implements ExportReport {
 
-    private static final List<String> COLUMNS = List.of("item_id", "has_production_recipe",
-            "direct_blocked_recipes", "downstream_affected_items");
+    private static final List<String> COLUMNS = List.of("resource_type", "resource_id", "has_production_recipe",
+            "direct_blocked_recipes", "downstream_affected_items", "downstream_affected_fluids");
 
     @Override
     public String name() {
@@ -36,50 +36,32 @@ public final class UnresolvedReport implements ExportReport {
 
     @Override
     public Optional<ExportData> snapshot(MinecraftServer server) {
-        var engine = ValuationEngine.getInstance();
-        return engine.getCalculationInputs().flatMap(inputs -> engine.getValuations()
-                .map(values -> buildReport(inputs.recipes(), values, RecipeIndex.getInstance())));
+        return ValuationEngine.getInstance().getEconomy().map(economy -> buildReport(economy.inputs(), economy.baseline()));
     }
 
-    static ExportData buildReport(List<RecipeInput> recipes, Map<Item, ItemValuation> values, RecipeIndex index) {
+    static ExportData buildReport(EconomyInputs inputs, EconomyResult result) {
+        Map<RecipeResource, ItemValuation> values = new HashMap<>();
+        result.itemValues().forEach((item, value) -> values.put(new ItemResource(item), value));
+        result.fluidValues().forEach((fluid, value) -> values.put(new FluidResource(fluid), value.valuation()));
         Map<ResourceLocation, BlockedRecipe> blockedRecipes = new HashMap<>();
-        Set<ResourceLocation> recipeOutputs = new HashSet<>();
-        for (RecipeInput recipe : recipes) {
-            ResourceLocation outputId = BuiltInRegistries.ITEM.getKey(recipe.output());
-            recipeOutputs.add(outputId);
-            if (values.getOrDefault(recipe.output(), ItemValuation.UNKNOWN).isKnown()) continue;
-
-            Set<ResourceLocation> blockedIngredients = findBlockedIngredients(recipe, values);
-            if (!blockedIngredients.isEmpty()) {
-                blockedRecipes.put(recipe.id(), new BlockedRecipe(outputId, blockedIngredients));
+        Set<RecipeResource> outputs = new HashSet<>();
+        for (var production : ProductionGraph.collect(inputs)) {
+            outputs.add(production.output());
+            if (values.getOrDefault(production.output(), ItemValuation.UNKNOWN).isKnown()) continue;
+            Set<RecipeResource> blocked = new HashSet<>();
+            for (var alternatives : production.ingredients()) {
+                if (alternatives.stream().anyMatch(resource ->
+                        ValueMath.isUsable(values.getOrDefault(resource, ItemValuation.UNKNOWN).value()))) continue;
+                alternatives.stream().filter(resource -> !values.getOrDefault(resource, ItemValuation.UNKNOWN).isKnown())
+                        .forEach(blocked::add);
             }
+            if (!blocked.isEmpty()) blockedRecipes.put(production.id(), new BlockedRecipe(production.output(), blocked));
         }
-
-        var impacts = UnresolvedImpactEvaluator.evaluate(blockedRecipes, recipeOutputs, index);
         List<List<?>> rows = new ArrayList<>();
-        impacts.forEach(impact -> rows.add(List.of(impact.itemId().toString(), impact.hasProductionRecipe(),
-                impact.directBlockedRecipes(), impact.downstreamAffectedItems())));
+        UnresolvedImpactEvaluator.evaluate(blockedRecipes, outputs).forEach(impact ->
+                rows.add(List.of(impact.resource() instanceof FluidResource ? "fluid" : "item",
+                        UnresolvedImpactEvaluator.resourceId(impact.resource()).toString(), impact.hasProductionRecipe(),
+                        impact.directBlockedRecipes(), impact.downstreamAffectedItems(), impact.downstreamAffectedFluids())));
         return new ExportData(COLUMNS, rows);
-    }
-
-    private static Set<ResourceLocation> findBlockedIngredients(RecipeInput recipe, Map<Item, ItemValuation> values) {
-        Set<ResourceLocation> blocked = new HashSet<>();
-        for (IngredientInput ingredient : recipe.ingredients()) {
-            // A usable alternative satisfies the whole slot; its unknown siblings do not block this recipe.
-            boolean satisfied = ingredient.alternatives().stream().filter(option -> option.item() != Items.AIR)
-                    .anyMatch(option -> isUsable(values.getOrDefault(option.item(), ItemValuation.UNKNOWN)));
-            if (satisfied) continue;
-            for (var alternative : ingredient.alternatives()) {
-                if (alternative.item() == Items.AIR) continue;
-                if (!values.getOrDefault(alternative.item(), ItemValuation.UNKNOWN).isKnown()) {
-                    blocked.add(BuiltInRegistries.ITEM.getKey(alternative.item()));
-                }
-            }
-        }
-        return blocked;
-    }
-
-    private static boolean isUsable(ItemValuation value) {
-        return ValueMath.isUsable(value.value());
     }
 }

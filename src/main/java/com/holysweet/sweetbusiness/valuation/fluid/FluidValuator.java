@@ -3,8 +3,10 @@ package com.holysweet.sweetbusiness.valuation.fluid;
 import com.holysweet.sweetbusiness.evaluation.fluid.FluidEvaluator;
 import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorSource;
+import com.holysweet.sweetbusiness.valuation.EconomyResult.SourceStep;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.fluids.FluidType;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -14,7 +16,11 @@ public final class FluidValuator {
 
     private FluidValuator() {}
 
-    public record FluidValue(ItemValuation valuation, AnchorSource source) {}
+    public record FluidValue(ItemValuation valuation, AnchorSource source, SourceStep step) {
+        public FluidValue(ItemValuation valuation, AnchorSource source) {
+            this(valuation, source, new SourceStep(source.type(), source.detail(), FluidType.BUCKET_VOLUME, 0, java.util.List.of()));
+        }
+    }
 
     public static Map<Fluid, FluidValue> calculate(FluidInputs inputs, boolean includeOverrides, int maximumTier) {
         Map<Fluid, FluidValue> values = new HashMap<>();

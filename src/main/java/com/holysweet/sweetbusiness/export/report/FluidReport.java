@@ -25,10 +25,12 @@ public final class FluidReport implements ExportReport {
     public Optional<ExportData> snapshot(MinecraftServer server) {
         return ValuationEngine.getInstance().getEconomy().map(economy -> {
             List<String> columns = new ArrayList<>(List.of("fluid_id", "value_per_bucket", "calculated_value_per_bucket",
-                    "tier", "config_override", "source", "source_detail", "naturally_available",
+                    "depth", "tier", "config_override", "source", "source_detail", "naturally_available",
                     "supports_source_renewal", "bucket_item", "discovery_failures"));
             for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
-                columns.add("manufacturing_t" + tier + "_value_per_bucket");
+                String prefix = "manufacturing_t" + tier + "_";
+                columns.addAll(List.of(prefix + "value_per_bucket", prefix + "calculated_value_per_bucket",
+                        prefix + "depth", prefix + "route_tier", prefix + "source", prefix + "source_detail"));
             }
             List<List<?>> rows = new ArrayList<>();
             var discovery = economy.inputs().fluids().discovery();
@@ -41,6 +43,7 @@ public final class FluidReport implements ExportReport {
                         List<Object> row = new ArrayList<>(List.of(BuiltInRegistries.FLUID.getKey(fluid).toString(),
                                 anchor == null ? "" : anchor.valuation().value(),
                                 anchor == null ? "" : anchor.valuation().calculatedCost(),
+                                anchor == null ? "" : anchor.valuation().depth(),
                                 anchor == null ? "" : anchor.valuation().techLevel(),
                                 anchor != null && anchor.valuation().isConfigOverride(),
                                 anchor == null ? "" : anchor.source().type(), anchor == null ? "" : anchor.source().detail(),
@@ -50,7 +53,11 @@ public final class FluidReport implements ExportReport {
                                 String.join(";", discovery.failures().getOrDefault(fluid, java.util.Set.of()).stream().sorted().toList())));
                         for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
                             var value = economy.manufacturing().atTier(tier).fluidValues().get(fluid);
-                            row.add(value == null ? "" : value.valuation().value());
+                            row.addAll(List.of(value == null ? "" : value.valuation().value(),
+                                    value == null ? "" : value.valuation().calculatedCost(),
+                                    value == null ? "" : value.valuation().depth(),
+                                    value == null ? "" : value.valuation().techLevel(),
+                                    value == null ? "" : value.source().type(), value == null ? "" : value.source().detail()));
                         }
                         rows.add(row);
                     });

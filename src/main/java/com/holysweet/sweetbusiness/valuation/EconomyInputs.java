@@ -10,11 +10,11 @@ import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorSource;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator.DropAnchor;
 import com.holysweet.sweetbusiness.valuation.recipe.ProcessingTax;
 import com.holysweet.sweetbusiness.valuation.fluid.FluidInputs;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.RecipeType;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.List;
@@ -28,7 +28,8 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
                             Map<EntityType<?>, EntityTier> entityTiers,
                             Map<EntityType<?>, String> unidentifiedEntities,
                             Map<EntityType<?>, Map<Item, Double>> entityDrops,
-                            List<RecipeInput> recipes, ProcessingSettings processing, FluidInputs fluids) {
+                            List<RecipeInput> recipes, ProcessingSettings processing, FluidInputs fluids,
+                            Map<ResourceLocation, String> recipeDiscoveryFailures) {
 
     public EconomyInputs {
         configuredAnchors = Map.copyOf(configuredAnchors);
@@ -47,6 +48,7 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
         entityDrops.forEach((type, values) -> drops.put(type, Map.copyOf(values)));
         entityDrops = Map.copyOf(drops);
         recipes = List.copyOf(recipes);
+        recipeDiscoveryFailures = Map.copyOf(recipeDiscoveryFailures);
     }
 
     public record ConfiguredAnchor(ItemValuation value, AnchorSource source) {}
@@ -57,21 +59,6 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
             drops = Map.copyOf(drops);
         }
     }
-
-    public record RecipeInput(ResourceLocation id, RecipeType<?> type, Item output, int outputCount,
-                              List<IngredientInput> ingredients) {
-        public RecipeInput {
-            ingredients = List.copyOf(ingredients);
-        }
-    }
-
-    public record IngredientInput(List<IngredientOption> alternatives) {
-        public IngredientInput {
-            alternatives = List.copyOf(alternatives);
-        }
-    }
-
-    public record IngredientOption(Item item, @Nullable Item remainder) {}
 
     public record ProcessingSettings(Map<RecipeType<?>, RecipeTypeProperties> rules,
                                      RecipeTypeProperties defaults, double baseBonus, double manualBonus,

@@ -26,13 +26,17 @@ public record EconomyResult(Map<Item, ItemValuation> itemValues, Map<Item, Ancho
     // A selected dependency may later get cheaper; retain the path actually used for this cost.
     public record ProductionPath(ItemValuation valuation, SourceStep step) {}
 
-    public record IngredientUse(Item item, @Nullable Item remainder, double cost, @Nullable ProductionPath path) {
+    public record IngredientUse(Item item, @Nullable Item remainder, double cost, @Nullable ProductionPath path, int amount) {
         public IngredientUse(Item item, @Nullable Item remainder, double cost) {
-            this(item, remainder, cost, null);
+            this(item, remainder, cost, null, 1);
+        }
+
+        public IngredientUse(Item item, @Nullable Item remainder, double cost, @Nullable ProductionPath path) {
+            this(item, remainder, cost, path, 1);
         }
     }
 
-    public record FluidUse(Fluid fluid, int amount, double cost) {}
+    public record FluidUse(Fluid fluid, int amount, double cost, @Nullable ProductionPath path) {}
 
     public record SourceStep(String source, String detail, int outputCount,
                              double markupPercentage, List<IngredientUse> ingredients, List<FluidUse> fluids) {

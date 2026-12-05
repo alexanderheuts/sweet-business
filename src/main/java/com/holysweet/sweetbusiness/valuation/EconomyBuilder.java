@@ -13,6 +13,8 @@ import com.holysweet.sweetbusiness.discovery.block.GrassDropDiscoverer;
 import com.holysweet.sweetbusiness.discovery.entity.EntityDiscoverer;
 import com.holysweet.sweetbusiness.discovery.entity.EntityLootDiscoverer;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeDiscoverer;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemOutput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
 import com.holysweet.sweetbusiness.discovery.renewable.CropDiscoverer;
 import com.holysweet.sweetbusiness.discovery.renewable.TreeDiscoverer;
@@ -31,10 +33,8 @@ import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.util.TagResolver;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.BlockAnchors;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.ConfiguredAnchor;
-import com.holysweet.sweetbusiness.valuation.EconomyInputs.IngredientInput;
-import com.holysweet.sweetbusiness.valuation.EconomyInputs.IngredientOption;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.ProcessingSettings;
-import com.holysweet.sweetbusiness.valuation.EconomyInputs.RecipeInput;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorSource;
 import com.holysweet.sweetbusiness.valuation.block.BlockDropEvaluator;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator;
@@ -49,7 +49,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import org.slf4j.Logger;
@@ -105,17 +104,12 @@ public final class EconomyBuilder {
         var entityLoot = EntityLootDiscoverer.discoverLoot(server, entityDiscovery.properties());
         var mobDrops = EntityDropEvaluator.evaluateDropSources(entityTiers, entityLoot, ValuationConfig.MOB_XP_VALUE_MULTIPLIER.get());
 
-        List<RecipeInput> recipes = new ArrayList<>();
-        for (var holder : server.getRecipeManager().getRecipes()) {
-            var recipe = holder.value();
-            var output = recipe.getResultItem(server.registryAccess());
-            if (!output.isEmpty()) {
-                recipes.add(new RecipeInput(holder.id(), recipe.getType(), output.getItem(), output.getCount(),
-                        captureIngredients(recipe)));
-            }
-        }
+        var recipeDiscovery = RecipeDiscoverer.discover(server.getRecipeManager(), server.registryAccess(), List.of());
+        List<RecipeInput> recipes = recipeDiscovery.recipes();
         Set<Item> craftableItems = new HashSet<>();
-        recipes.forEach(recipe -> craftableItems.add(recipe.output()));
+        recipes.forEach(recipe -> {
+            if (recipe.output() instanceof ItemOutput output) craftableItems.add(output.item());
+        });
         Set<ResourceLocation> naturalFeatures = new HashSet<>();
         placements.sources().values().forEach(sources -> sources.forEach(source ->
                 source.configuredFeatureId().ifPresent(naturalFeatures::add)));
@@ -125,7 +119,7 @@ public final class EconomyBuilder {
         var treeAnchors = TreeValuator.valueNaturalTrees(trees, treeSettings);
         return new EconomyInputs(configuredAnchors, blocks, crops, cropAnchors, trees, treeAnchors, treeSettings,
                 mobDrops.anchors(), mobDrops.sources(), entityTiers,
-                entityDiscovery.failures(), entityLoot.expectedDrops(), recipes, processing, fluidInputs);
+                entityDiscovery.failures(), entityLoot.expectedDrops(), recipes, processing, fluidInputs, recipeDiscovery.failures());
     }
 
     private static Map<Fluid, ConfiguredAnchor> collectFluidOverrides() {
@@ -158,20 +152,6 @@ public final class EconomyBuilder {
         ValuationConfig.TIER_PROCESSING_BONUSES.forEach((tier, bonus) -> tierBonuses.put(tier, bonus.get()));
         return new ProcessingSettings(rules, RecipeTypeDiscoverer.getDefaultProperties(),
                 ValuationConfig.BASE_PROCESSING_BONUS.get(), ValuationConfig.MANUAL_PROCESSING_BONUS.get(), tierBonuses);
-    }
-
-    private static List<IngredientInput> captureIngredients(Recipe<?> recipe) {
-        List<IngredientInput> ingredients = new ArrayList<>();
-        for (var ingredient : recipe.getIngredients()) {
-            if (ingredient.isEmpty()) continue;
-            List<IngredientOption> alternatives = new ArrayList<>();
-            for (var stack : ingredient.getItems()) {
-                Item remainder = stack.hasCraftingRemainingItem() ? stack.getCraftingRemainingItem().getItem() : null;
-                alternatives.add(new IngredientOption(stack.getItem(), remainder));
-            }
-            ingredients.add(new IngredientInput(alternatives));
-        }
-        return List.copyOf(ingredients);
     }
 
     private static List<BlockAnchors> prepareBlocks(MinecraftServer server, WorldGenDiscoverer.DiscoveryResult worldgen,

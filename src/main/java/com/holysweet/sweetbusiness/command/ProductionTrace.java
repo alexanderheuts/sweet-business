@@ -1,0 +1,81 @@
+package com.holysweet.sweetbusiness.command;
+
+import com.holysweet.sweetbusiness.valuation.EconomyResult;
+import com.holysweet.sweetbusiness.valuation.EconomyResult.SourceStep;
+import com.holysweet.sweetbusiness.valuation.ItemValuation;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.material.Fluid;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Locale;
+import java.util.Set;
+
+final class ProductionTrace {
+
+    private ProductionTrace() {}
+
+    static void item(CommandSourceStack source, EconomyResult result, Item item) {
+        print(source, result, BuiltInRegistries.ITEM.getKey(item).toString(), false, result.getValuation(item),
+                result.sourceSteps().get(item), "", Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    static void fluid(CommandSourceStack source, EconomyResult result, Fluid fluid) {
+        var entry = result.fluidValues().get(fluid);
+        print(source, result, BuiltInRegistries.FLUID.getKey(fluid).toString(), true,
+                entry == null ? ItemValuation.UNKNOWN : entry.valuation(), entry == null ? null : entry.step(),
+                "", Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    private static void print(CommandSourceStack source, EconomyResult result, String id, boolean fluid,
+                               ItemValuation value, SourceStep step, String indent, Set<SourceStep> expanded) {
+        if (!value.isKnown()) {
+            send(source, indent + id + " | UNKNOWN");
+            return;
+        }
+        send(source, String.format(Locale.ROOT, "%s%s | Value%s: %.8f | Depth: %d | Tier: %d",
+                indent, id, fluid ? " per 1 B" : "", value.value(), value.depth(), value.techLevel()));
+        if (step == null) {
+            send(source, indent + "  Source step unavailable.");
+            return;
+        }
+        if (!expanded.add(step)) {
+            send(source, indent + "  (path already shown)");
+            return;
+        }
+        send(source, indent + "  Source: " + step.source() + " | " + step.detail());
+        if (value.isConfigOverride()) send(source, String.format(Locale.ROOT,
+                "%s  Hard config anchor | Diagnostic cost: %.8f", indent, value.calculatedCost()));
+        if (step.ingredients().isEmpty() && step.fluids().isEmpty()) return;
+        send(source, String.format(Locale.ROOT, "%s  Yield: %d%s | Processing markup: %.2f%%",
+                indent, step.outputCount(), fluid ? " mB" : " items", step.markupPercentage()));
+        double inputCost = step.ingredients().stream().mapToDouble(EconomyResult.IngredientUse::cost).sum()
+                + step.fluids().stream().mapToDouble(EconomyResult.FluidUse::cost).sum();
+        send(source, String.format(Locale.ROOT, "%s  Input cost after remainder credits: %.8f", indent, inputCost));
+        for (var ingredient : step.ingredients()) {
+            send(source, indent + "  " + ingredient.amount() + "x ingredient:");
+            if (ingredient.remainder() != null) send(source, indent + "  Returned per item: "
+                    + BuiltInRegistries.ITEM.getKey(ingredient.remainder()));
+            var path = ingredient.path();
+            print(source, result, BuiltInRegistries.ITEM.getKey(ingredient.item()).toString(), false,
+                    path == null ? result.getValuation(ingredient.item()) : path.valuation(),
+                    path == null ? result.sourceSteps().get(ingredient.item()) : path.step(), indent + "    ", expanded);
+        }
+        for (var ingredient : step.fluids()) {
+            send(source, String.format(Locale.ROOT, "%s  %d mB fluid | Contribution: %.8f",
+                    indent, ingredient.amount(), ingredient.cost()));
+            var path = ingredient.path();
+            var entry = result.fluidValues().get(ingredient.fluid());
+            print(source, result, BuiltInRegistries.FLUID.getKey(ingredient.fluid()).toString(), true,
+                    path != null ? path.valuation() : entry == null ? ItemValuation.UNKNOWN : entry.valuation(),
+                    path != null ? path.step() : entry == null ? null : entry.step(), indent + "    ", expanded);
+        }
+    }
+
+    private static void send(CommandSourceStack source, String text) {
+        source.sendSuccess(() -> Component.literal(text), false);
+    }
+}

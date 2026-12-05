@@ -50,7 +50,8 @@ public final class FluidCommand {
         Fluid fluid = FluidDiscoverer.sourceFluid(BuiltInRegistries.FLUID.get(id));
         var economy = snapshot.get();
         EconomyResult result = tier == 0 ? economy.baseline() : economy.manufacturing().atTier(tier);
-        printValue(context.getSource(), result, fluid, tier == 0 ? "Baseline" : "T" + tier + " manufacturing", "");
+        if (trace) ProductionTrace.fluid(context.getSource(), result, fluid);
+        else printValue(context.getSource(), result, fluid, tier == 0 ? "Baseline" : "T" + tier + " manufacturing");
         var properties = economy.inputs().fluids().discovery().fluids().get(fluid);
         if (properties != null) {
             String renewal = properties.sources().isEmpty() ? "unknown (no natural source)"
@@ -64,23 +65,23 @@ public final class FluidCommand {
         }
         if (!trace && tier == 0) {
             for (int current = Constants.MIN_CONTRACT_TIER; current <= Constants.MAX_CONTRACT_TIER; current++) {
-                printValue(context.getSource(), economy.manufacturing().atTier(current), fluid, "T" + current + " manufacturing", "");
+                printValue(context.getSource(), economy.manufacturing().atTier(current), fluid, "T" + current + " manufacturing");
             }
         }
         return Command.SINGLE_SUCCESS;
     }
 
-    static void printValue(CommandSourceStack source, EconomyResult result, Fluid fluid, String label, String indent) {
+    private static void printValue(CommandSourceStack source, EconomyResult result, Fluid fluid, String label) {
         var entry = result.fluidValues().get(fluid);
         String id = BuiltInRegistries.FLUID.getKey(fluid).toString();
         if (entry == null) {
-            send(source, indent + label + " | " + id + " | UNKNOWN");
+            send(source, label + " | " + id + " | UNKNOWN");
             return;
         }
         var value = entry.valuation();
         send(source, String.format(Locale.ROOT,
-                "%s%s | %s | Value per 1 B: %.5f | Calculated: %.5f | Tier: %d | Source: %s | %s",
-                indent, label, id, value.value(), value.calculatedCost(), value.techLevel(),
+                "%s | %s | Value per 1 B: %.8f | Calculated: %.8f | Depth: %d | Tier: %d | Source: %s | %s",
+                label, id, value.value(), value.calculatedCost(), value.depth(), value.techLevel(),
                 entry.source().type(), entry.source().detail()));
     }
 

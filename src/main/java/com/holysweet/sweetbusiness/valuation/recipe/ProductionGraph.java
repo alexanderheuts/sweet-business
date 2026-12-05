@@ -1,0 +1,70 @@
+package com.holysweet.sweetbusiness.valuation.recipe;
+
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
+import com.holysweet.sweetbusiness.valuation.EconomyInputs;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Quantity-independent dependencies used for reachability and unresolved impact reports. */
+public final class ProductionGraph {
+
+    private ProductionGraph() {}
+
+    public record Production(ResourceLocation id, RecipeResource output, List<Set<RecipeResource>> ingredients) {
+        public Production {
+            ingredients = ingredients.stream().map(Set::copyOf).toList();
+        }
+    }
+
+    public static List<Production> collect(EconomyInputs inputs) {
+        List<Production> productions = new ArrayList<>();
+        inputs.recipes().forEach(recipe -> {
+            List<Set<RecipeResource>> slots = new ArrayList<>();
+            recipe.ingredients().forEach(ingredient -> {
+                Set<RecipeResource> alternatives = new HashSet<>();
+                ingredient.alternatives().forEach(option -> {
+                    if (option.item() != Items.AIR) alternatives.add(new ItemResource(option.item()));
+                });
+                slots.add(alternatives);
+            });
+            recipe.fluidIngredients().forEach(ingredient -> {
+                Set<RecipeResource> alternatives = new HashSet<>();
+                ingredient.alternatives().forEach(option -> alternatives.add(new FluidResource(option.fluid())));
+                slots.add(alternatives);
+            });
+            if (!slots.isEmpty()) productions.add(new Production(recipe.id(), recipe.output().resource(), slots));
+        });
+        inputs.crops().forEach((seed, crop) -> {
+            if (!crop.hasWorldgenSource()) crop.harvestItems().forEach(output -> addGrowth(productions, "crop", seed, output));
+        });
+        inputs.trees().forEach((seed, tree) -> {
+            if (!tree.hasWorldgenSource()) tree.outputs().keySet().forEach(output -> addGrowth(productions, "tree", seed, output));
+        });
+        inputs.fluids().discovery().fluids().forEach((fluid, properties) -> {
+            if (properties.bucket() == null) return;
+            var id = BuiltInRegistries.FLUID.getKey(fluid);
+            productions.add(new Production(ResourceLocation.fromNamespaceAndPath("sweetbusiness",
+                    "bucket_filling/" + id.getNamespace() + "/" + id.getPath()), new ItemResource(properties.bucket()),
+                    List.of(Set.of(new ItemResource(Items.BUCKET)), Set.of(new FluidResource(fluid)))));
+        });
+        return List.copyOf(productions);
+    }
+
+    private static void addGrowth(List<Production> productions, String kind, Item seed, Item output) {
+        if (seed == output) return;
+        var sourceId = BuiltInRegistries.ITEM.getKey(seed);
+        var outputId = BuiltInRegistries.ITEM.getKey(output);
+        var id = ResourceLocation.fromNamespaceAndPath("sweetbusiness", kind + "_growth/"
+                + sourceId.getNamespace() + "/" + sourceId.getPath() + "/" + outputId.getNamespace() + "/" + outputId.getPath());
+        productions.add(new Production(id, new ItemResource(output), List.of(Set.of(new ItemResource(seed)))));
+    }
+}
