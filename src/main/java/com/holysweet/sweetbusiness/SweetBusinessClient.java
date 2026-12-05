@@ -1,6 +1,10 @@
 package com.holysweet.sweetbusiness;
 
 import com.holysweet.sweetbusiness.item.ContractItem;
+import com.holysweet.sweetbusiness.client.TerminalScreen;
+import com.holysweet.sweetbusiness.menu.ModMenus;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -19,11 +23,16 @@ import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 // You can use EventBusSubscriber to automatically register all static methods in the class annotated with @SubscribeEvent
 @EventBusSubscriber(modid = SweetBusiness.MODID, value = Dist.CLIENT)
 public class SweetBusinessClient {
-    public SweetBusinessClient(ModContainer container) {
+    public SweetBusinessClient(IEventBus modEventBus, ModContainer container) {
         // Allows NeoForge to create a config screen for this mod's configs.
         // The config screen is accessed by going to the Mods screen > clicking on your mod > clicking on config.
         // Do not forget to add translations for your config options to the en_us.json file.
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+        modEventBus.addListener(SweetBusinessClient::registerScreens);
+    }
+
+    private static void registerScreens(RegisterMenuScreensEvent event) {
+        event.register(ModMenus.CONTRACT_TERMINAL.get(), TerminalScreen::new);
     }
 
     @SubscribeEvent

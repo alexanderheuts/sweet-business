@@ -19,5 +19,13 @@
   "block.sweetbusiness.contract_terminal_2": "Contract Terminal II",
   "block.sweetbusiness.contract_terminal_3": "Contract Terminal III",
   "block.sweetbusiness.contract_terminal_4": "Contract Terminal IV",
-  "block.sweetbusiness.contract_terminal_5": "Contract Terminal V"
+  "block.sweetbusiness.contract_terminal_5": "Contract Terminal V",
+  "screen.sweetbusiness.terminal.offers": "Daily offers",
+  "screen.sweetbusiness.terminal.tier": "Terminal tier: %s",
+  "screen.sweetbusiness.terminal.hover": "Hover over a contract to inspect its deliveries and reward.",
+  "screen.sweetbusiness.terminal.unavailable": "Offers are unavailable while the economy is loading.",
+  "screen.sweetbusiness.terminal.refresh": "New offers each Minecraft day.",
+  "screen.sweetbusiness.terminal.locked": "Requires a tier %s terminal.",
+  "screen.sweetbusiness.terminal.empty": "No offer. This slot refreshes next Minecraft day.",
+  "tooltip.sweetbusiness.contract.request": "%s: %s"
 }

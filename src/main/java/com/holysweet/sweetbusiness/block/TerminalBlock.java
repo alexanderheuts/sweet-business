@@ -2,6 +2,13 @@ package com.holysweet.sweetbusiness.block;
 
 import com.holysweet.sweetbusiness.contract.ContractRules;
 import com.holysweet.sweetbusiness.block.entity.TerminalBlockEntity;
+import com.holysweet.sweetbusiness.menu.TerminalMenu;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.BlockHitResult;
 import com.holysweet.sweetbusiness.util.Constants;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
@@ -37,6 +44,17 @@ public final class TerminalBlock extends HorizontalDirectionalBlock implements E
 
     public int getTier() {
         return tier;
+    }
+
+    @Override
+    protected @NotNull InteractionResult useWithoutItem(@NotNull BlockState state, @NotNull Level level,
+                                                        @NotNull BlockPos pos, @NotNull Player player,
+                                                        @NotNull BlockHitResult hit) {
+        if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof TerminalBlockEntity terminal) {
+            serverPlayer.openMenu(new SimpleMenuProvider((id, inventory, owner) -> new TerminalMenu(id, inventory, terminal),
+                    Component.translatable(getDescriptionId())), buffer -> buffer.writeVarInt(tier));
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     @Override

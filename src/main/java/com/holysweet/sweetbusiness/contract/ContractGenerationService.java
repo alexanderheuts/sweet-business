@@ -16,6 +16,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class ContractGenerationService {
@@ -38,9 +40,12 @@ public final class ContractGenerationService {
         var economy = ValuationEngine.getInstance().getEconomy();
         if (economy.isEmpty()) return Optional.empty();
         var itemIds = CraftableSetManager.getInstance().getCraftableItems(server, ledgerId);
+        Set<ResourceLocation> blacklist = ServerConfig.CONTRACT_ITEM_BLACKLIST.get().stream()
+                .map(ResourceLocation::parse).collect(Collectors.toUnmodifiableSet());
 
         Map<ResourceLocation, ItemValuation> valuations = new HashMap<>();
         for (ResourceLocation itemId : itemIds) {
+            if (blacklist.contains(itemId)) continue;
             BuiltInRegistries.ITEM.getOptional(itemId).ifPresent(item ->
                     valuations.put(itemId, economy.get().baseline().getValuation(item)));
         }
