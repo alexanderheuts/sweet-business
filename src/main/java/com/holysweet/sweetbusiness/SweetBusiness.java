@@ -11,6 +11,7 @@ import com.holysweet.sweetbusiness.item.ModItems;
 import com.holysweet.sweetbusiness.block.ModBlocks;
 import com.holysweet.sweetbusiness.block.entity.ModBlockEntities;
 import com.holysweet.sweetbusiness.menu.ModMenus;
+import com.holysweet.sweetbusiness.network.PrintTerminalPayload;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -31,6 +32,7 @@ public class SweetBusiness {
         ModMenus.MENUS.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         modEventBus.addListener(ModItems::addToCreativeTab);
+        modEventBus.addListener(PrintTerminalPayload::register);
 
         NeoForge.EVENT_BUS.register(new ServerEventHandler());
         NeoForge.EVENT_BUS.register(new LedgerEventHandler());

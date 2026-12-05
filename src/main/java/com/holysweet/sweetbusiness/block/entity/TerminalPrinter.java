@@ -16,10 +16,10 @@ public final class TerminalPrinter {
     private TerminalPrinter() {}
 
     public enum Result {
-        PRINTED, UNAVAILABLE, INVALID_SELECTION, LOCKED_TIER, MISSING_PAPER, OUTPUT_OCCUPIED, STALE_OFFER
+        STARTED, UNAVAILABLE, INVALID_SELECTION, LOCKED_TIER, MISSING_PAPER, OUTPUT_OCCUPIED, STALE_OFFER, BUSY
     }
 
-    public static Result print(ServerPlayer player, TerminalBlockEntity terminal, long expectedDay,
+    public static Result start(ServerPlayer player, TerminalBlockEntity terminal, long expectedDay,
                                 int offerTier, int slot, UUID expectedContractId) {
         if (!player.server.isSameThread()) throw new IllegalStateException("Terminal printing must run on the server thread");
         if (!player.isAlive() || player.isSpectator() || !terminal.isUsableBy(player)
@@ -28,10 +28,11 @@ public final class TerminalPrinter {
             return Result.INVALID_SELECTION;
         }
         if (offerTier > block.getTier()) return Result.LOCKED_TIER;
+        if (terminal.isPrinting()) return Result.BUSY;
 
         var inventory = terminal.getInventory();
-        if (!inventory.getStackInSlot(TerminalBlockEntity.OUTPUT_SLOT).isEmpty()) return Result.OUTPUT_OCCUPIED;
-        if (!inventory.getStackInSlot(TerminalBlockEntity.PAPER_SLOT).is(Items.PAPER)) return Result.MISSING_PAPER;
+        if (!inventory.getStackInSlot(TerminalInventory.OUTPUT_SLOT).isEmpty()) return Result.OUTPUT_OCCUPIED;
+        if (!inventory.getStackInSlot(TerminalInventory.PAPER_SLOT).is(Items.PAPER)) return Result.MISSING_PAPER;
 
         UUID ledgerId = player.getUUID();
         var offer = ContractOfferManager.findOffer(player.server, ledgerId, expectedDay, offerTier, slot, expectedContractId);
@@ -42,7 +43,7 @@ public final class TerminalPrinter {
         if (ContractOfferManager.accept(player.server, ledgerId, expectedDay, offerTier, slot, expectedContractId).isEmpty()) {
             return Result.STALE_OFFER;
         }
-        terminal.finishPrinting(printed);
-        return Result.PRINTED;
+        terminal.startPrinting(printed);
+        return Result.STARTED;
     }
 }

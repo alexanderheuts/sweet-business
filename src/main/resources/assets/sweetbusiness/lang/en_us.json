@@ -23,9 +23,20 @@
   "screen.sweetbusiness.terminal.offers": "Daily offers",
   "screen.sweetbusiness.terminal.tier": "Terminal tier: %s",
   "screen.sweetbusiness.terminal.hover": "Hover over a contract to inspect its deliveries and reward.",
-  "screen.sweetbusiness.terminal.unavailable": "Offers are unavailable while the economy is loading.",
+  "screen.sweetbusiness.terminal.unavailable": "Offers are not available yet.",
   "screen.sweetbusiness.terminal.refresh": "New offers each Minecraft day.",
   "screen.sweetbusiness.terminal.locked": "Requires a tier %s terminal.",
   "screen.sweetbusiness.terminal.empty": "No offer. This slot refreshes next Minecraft day.",
-  "tooltip.sweetbusiness.contract.request": "%s: %s"
+  "tooltip.sweetbusiness.contract.request": "%s: %s",
+  "screen.sweetbusiness.terminal.print": "Print",
+  "screen.sweetbusiness.terminal.printing": "Printing",
+  "screen.sweetbusiness.terminal.paper": "Paper",
+  "screen.sweetbusiness.terminal.output": "Contract",
+  "message.sweetbusiness.terminal.unavailable": "This terminal is no longer accessible.",
+  "message.sweetbusiness.terminal.invalid_selection": "Select an available contract offer.",
+  "message.sweetbusiness.terminal.locked_tier": "This terminal cannot print that contract tier.",
+  "message.sweetbusiness.terminal.missing_paper": "Add paper before printing.",
+  "message.sweetbusiness.terminal.output_occupied": "Take the finished contract before printing another.",
+  "message.sweetbusiness.terminal.stale_offer": "That offer is no longer available. Select another contract.",
+  "message.sweetbusiness.terminal.busy": "This terminal is already printing."
 }

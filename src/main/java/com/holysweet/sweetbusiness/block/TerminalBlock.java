@@ -2,6 +2,7 @@ package com.holysweet.sweetbusiness.block;
 
 import com.holysweet.sweetbusiness.contract.ContractRules;
 import com.holysweet.sweetbusiness.block.entity.TerminalBlockEntity;
+import com.holysweet.sweetbusiness.block.entity.ModBlockEntities;
 import com.holysweet.sweetbusiness.menu.TerminalMenu;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,6 +21,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -60,6 +64,15 @@ public final class TerminalBlock extends HorizontalDirectionalBlock implements E
     @Override
     public @NotNull BlockEntity newBlockEntity(@NotNull BlockPos pos, @NotNull BlockState state) {
         return new TerminalBlockEntity(pos, state);
+    }
+
+    @Override
+    public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(@NotNull Level level, @NotNull BlockState state,
+                                                                          @NotNull BlockEntityType<T> type) {
+        if (level.isClientSide || type != ModBlockEntities.CONTRACT_TERMINAL.get()) return null;
+        return (tickLevel, pos, tickState, entity) -> {
+            if (entity instanceof TerminalBlockEntity terminal) terminal.tickPrinting();
+        };
     }
 
     @Override
