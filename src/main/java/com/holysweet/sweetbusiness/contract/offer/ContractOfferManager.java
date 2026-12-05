@@ -27,6 +27,17 @@ public final class ContractOfferManager {
 
     public static Optional<Contract> accept(MinecraftServer server, UUID ledgerId, long expectedDay,
                                             int tier, int slot, UUID expectedContractId) {
+        var contract = findOffer(server, ledgerId, expectedDay, tier, slot, expectedContractId);
+        if (contract.isEmpty()) return Optional.empty();
+        var data = ContractOffersSavedData.get(server);
+        var daily = data.find(ledgerId).orElseThrow();
+        data.put(ledgerId, daily.withoutOffer(tier, slot));
+        return contract;
+    }
+
+    /** Reads an existing offer without generating or refreshing the day's selection. */
+    public static Optional<Contract> findOffer(MinecraftServer server, UUID ledgerId, long expectedDay,
+                                               int tier, int slot, UUID expectedContractId) {
         requireServerThread(server);
         if (expectedDay != currentDay(server) || !ContractRules.isValidTier(tier)
                 || slot < 0 || slot >= Constants.CONTRACT_OFFERS_PER_TIER) return Optional.empty();
@@ -36,7 +47,6 @@ public final class ContractOfferManager {
         var contract = daily.get().getOffer(tier, slot);
         if (contract.isEmpty() || !contract.get().id().equals(expectedContractId)) return Optional.empty();
 
-        data.put(ledgerId, daily.get().withoutOffer(tier, slot));
         return contract;
     }
 
