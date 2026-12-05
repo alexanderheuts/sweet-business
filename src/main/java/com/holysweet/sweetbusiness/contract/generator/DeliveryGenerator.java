@@ -3,6 +3,7 @@ package com.holysweet.sweetbusiness.contract.generator;
 import com.holysweet.sweetbusiness.contract.DeliveryLine;
 import com.holysweet.sweetbusiness.contract.ContractRules;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
+import com.holysweet.sweetbusiness.valuation.ValueMath;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
@@ -41,7 +42,7 @@ public final class DeliveryGenerator {
     }
 
     private static boolean isEligible(ItemValuation valuation, int contractTier) {
-        return valuation.isKnown() && Float.isFinite(valuation.value()) && valuation.value() > 0
+        return ValueMath.isUsable(valuation.value())
                 && ContractRules.isValidTier(valuation.techLevel()) && valuation.techLevel() <= contractTier;
     }
 }

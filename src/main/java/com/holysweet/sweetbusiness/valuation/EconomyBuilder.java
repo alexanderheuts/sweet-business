@@ -88,7 +88,7 @@ public final class EconomyBuilder {
             LOGGER.warn("Generator terrain discovery incomplete for {} dimensions.", terrain.failures().size());
         }
         var crops = CropEvaluator.evaluateCrops(CropDiscoverer.discoverCrops(server.overworld(), placements, grass, structures));
-        var cropAnchors = CropValuator.valueNaturalCrops(crops, ValuationConfig.CROP_BASELINE.get().floatValue());
+        var cropAnchors = CropValuator.valueNaturalCrops(crops, ValuationConfig.CROP_BASELINE.get());
         var entityLoot = EntityLootDiscoverer.discoverLoot(server, entityDiscovery.properties());
         var mobDrops = EntityDropEvaluator.evaluateDropSources(entityTiers, entityLoot, ValuationConfig.MOB_XP_VALUE_MULTIPLIER.get());
 
@@ -191,7 +191,7 @@ public final class EconomyBuilder {
                 var rawDrops = BlockDropDiscoverer.getAverageDrops(server.overworld(), block);
                 drops = BlockDropEvaluator.evaluateDropValues(entry.getValue(), rawDrops);
             }
-            blocks.add(new BlockAnchors(block.asItem(), entry.getValue().floatValue(),
+            blocks.add(new BlockAnchors(block.asItem(), entry.getValue(),
                     TierResolver.getBlockTechLevel(block.defaultBlockState()), source, drops, block.getLootTable().location()));
         }
         return List.copyOf(blocks);
@@ -226,11 +226,11 @@ public final class EconomyBuilder {
             String identifier = parts[0];
             String[] valParts = parts[1].split(";");
 
-            float baseValue;
+            double baseValue;
             int techLevel = Constants.BASE_TECH_LEVEL;
 
             try {
-                baseValue = Float.parseFloat(valParts[0]);
+                baseValue = Double.parseDouble(valParts[0]);
                 if (valParts.length > 1) {
                     techLevel = Integer.parseInt(valParts[1]);
                 }
@@ -263,7 +263,7 @@ public final class EconomyBuilder {
                     String itemName = BuiltInRegistries.ITEM.getKey(entry.getKey()).toString();
                     ItemValuation valuation = entry.getValue();
 
-                    String costStr = valuation.calculatedCost() > 0.0f ?
+                    String costStr = valuation.calculatedCost() > 0.0 ?
                             String.format("%.2f", valuation.calculatedCost()) : "BLIND SPOT (No Calculated Cost)";
 
                     LOGGER.debug("Item: {} | Config Value: {} | Calculated Cost: {}",

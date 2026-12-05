@@ -29,8 +29,11 @@ public final class Constants {
     // Valuation Engine Defaults
     public static final int ENGINE_MAX_ITERATIONS = 25;
 
+    // Comparison tolerance only; smaller positive item values remain usable.
+    public static final double VALUE_EPSILON = 0.00001;
+
     // Default fallback values for un-calculatable states
-    public static final float UNKNOWN_VALUE = -1.0f;
+    public static final double UNKNOWN_VALUE = -1.0;
     public static final int UNKNOWN_DEPTH = -1;
     public static final int UNKNOWN_TECH_LEVEL = -1;
 

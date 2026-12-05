@@ -3,6 +3,7 @@ package com.holysweet.sweetbusiness.valuation.renewable;
 import com.holysweet.sweetbusiness.evaluation.renewable.TreeEvaluator.ProductType;
 import com.holysweet.sweetbusiness.evaluation.renewable.TreeEvaluator.TreeEvaluation;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
+import com.holysweet.sweetbusiness.valuation.ValueMath;
 import net.minecraft.world.item.Item;
 
 import java.util.HashMap;
@@ -43,7 +44,7 @@ public final class TreeValuator {
         trees.forEach((plantingItem, tree) -> {
             if (tree.hasWorldgenSource()) return;
             ItemValuation seed = knownValues.get(plantingItem);
-            if (seed == null || !Float.isFinite(seed.value()) || seed.value() <= 0
+            if (seed == null || !ValueMath.isUsable(seed.value())
                     || seed.techLevel() < 1 || seed.techLevel() > 5) return;
             tree.outputs().forEach((item, type) -> {
                 double value = seed.value() * (settings.value(type) / settings.saplingBaseline());
@@ -55,13 +56,13 @@ public final class TreeValuator {
 
     private static void addValue(Map<Item, TreeValue> values, Item item, Item plantingItem,
                                   double value, int depth, int tier) {
-        float unitValue = (float) value;
-        if (!Float.isFinite(unitValue) || unitValue <= 0) return;
-        TreeValue candidate = new TreeValue(new ItemValuation(unitValue, depth, tier, true), plantingItem);
+        if (!ValueMath.isUsable(value)) return;
+        TreeValue candidate = new TreeValue(new ItemValuation(value, depth, tier, true), plantingItem);
         values.merge(item, candidate, (first, second) -> {
             ItemValuation a = first.valuation();
             ItemValuation b = second.valuation();
-            return b.value() < a.value() || (b.value() == a.value() && b.techLevel() < a.techLevel()) ? second : first;
+            return ValueMath.isCheaper(b.value(), a.value())
+                    || (ValueMath.isEquivalent(b.value(), a.value()) && b.techLevel() < a.techLevel()) ? second : first;
         });
     }
 }

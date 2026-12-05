@@ -43,15 +43,15 @@ public final class ValuationConfig {
         CROP_BASELINE = builder
                 .comment("Wheat-seed reference value for naturally sourced crop planting items and harvests.",
                         "Applies per item, independent of harvest yield. Explicit item and tag overrides take precedence.")
-                .defineInRange("cropBaseline", Constants.DEFAULT_CROP_BASELINE, 0.000001, (double) Float.MAX_VALUE);
+                .defineInRange("cropBaseline", Constants.DEFAULT_CROP_BASELINE, 0.000001, Double.MAX_VALUE);
 
         SAPLING_BASELINE = builder
                 .comment("Per-item baseline for naturally sourced saplings and tree fruit.")
-                .defineInRange("saplingBaseline", Constants.DEFAULT_SAPLING_BASELINE, 0.000001, (double) Float.MAX_VALUE);
+                .defineInRange("saplingBaseline", Constants.DEFAULT_SAPLING_BASELINE, 0.000001, Double.MAX_VALUE);
         TREE_WOOD_BASELINE = builder
                 .comment("Per-item baseline for naturally sourced tree logs, sheared leaves, and roots.",
                         "Recipe-derived trees scale woody outputs by treeWoodBaseline / saplingBaseline.")
-                .defineInRange("treeWoodBaseline", Constants.DEFAULT_TREE_WOOD_BASELINE, 0.000001, (double) Float.MAX_VALUE);
+                .defineInRange("treeWoodBaseline", Constants.DEFAULT_TREE_WOOD_BASELINE, 0.000001, Double.MAX_VALUE);
 
         BASE_ITEMS = builder
                 .comment("Define base individual items, starting values, and optional tech levels.",
@@ -154,7 +154,7 @@ public final class ValuationConfig {
                 .push("tierBonuses");
         Map<Integer, ModConfigSpec.DoubleValue> tierBonuses = new HashMap<>();
         for (int tier = 1; tier <= 5; tier++) {
-            tierBonuses.put(tier, builder.defineInRange("tier" + tier, (double) tier, 0.0, Double.MAX_VALUE));
+            tierBonuses.put(tier, builder.defineInRange("tier" + tier, tier, 0.0, Double.MAX_VALUE));
         }
         TIER_PROCESSING_BONUSES = Map.copyOf(tierBonuses);
         builder.pop();
@@ -181,7 +181,7 @@ public final class ValuationConfig {
             if (parts.length == 2) {
                 try {
                     String[] valParts = parts[1].split(";");
-                    Float.parseFloat(valParts[0]);
+                    Double.parseDouble(valParts[0]);
                     if (valParts.length > 1) {
                         Integer.parseInt(valParts[1]);
                     }

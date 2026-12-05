@@ -2,6 +2,7 @@ package com.holysweet.sweetbusiness.valuation.recipe;
 
 import com.holysweet.sweetbusiness.valuation.EconomyInputs;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
+import com.holysweet.sweetbusiness.valuation.ValueMath;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator.DropAnchor;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
@@ -35,7 +36,7 @@ public final class BaselineMobAnchorResolver {
         Set<Item> roots = new HashSet<>(candidates);
         Set<Item> available = new HashSet<>();
         knownValues.forEach((item, value) -> {
-            if (isIngredientValue(value)) available.add(item);
+            if (isAcquisitionValue(value)) available.add(item);
         });
         for (Item item : candidates) {
             roots.remove(item);
@@ -45,11 +46,7 @@ public final class BaselineMobAnchorResolver {
     }
 
     public static boolean isAcquisitionValue(ItemValuation value) {
-        return value.isKnown() && Float.isFinite(value.value()) && value.value() > 0;
-    }
-
-    private static boolean isIngredientValue(ItemValuation value) {
-        return isAcquisitionValue(value) && value.value() > 0.00001f;
+        return ValueMath.isUsable(value.value());
     }
 
     private static final class Reachability {
@@ -102,7 +99,7 @@ public final class BaselineMobAnchorResolver {
         private boolean canProduce(Item target, Set<Item> available, Set<Item> roots, EconomyInputs inputs) {
             Set<Item> reached = new HashSet<>(available);
             roots.forEach(item -> {
-                if (isIngredientValue(inputs.mobAnchors().get(item).valuation())) reached.add(item);
+                if (isAcquisitionValue(inputs.mobAnchors().get(item).valuation())) reached.add(item);
             });
             ArrayDeque<Item> queue = new ArrayDeque<>(reached);
             int[] remaining = requiredSlots.stream().mapToInt(Integer::intValue).toArray();

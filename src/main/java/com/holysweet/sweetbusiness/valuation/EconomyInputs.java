@@ -50,7 +50,7 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
 
     public record ConfiguredAnchor(ItemValuation value, AnchorSource source) {}
 
-    public record BlockAnchors(Item item, float value, int techLevel, AnchorSource source,
+    public record BlockAnchors(Item item, double value, int techLevel, AnchorSource source,
                                Map<Item, Double> drops, ResourceLocation lootTableId) {
         public BlockAnchors {
             drops = Map.copyOf(drops);

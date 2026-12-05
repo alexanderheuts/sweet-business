@@ -22,8 +22,8 @@ public record EconomyResult(Map<Item, ItemValuation> itemValues, Map<Item, Ancho
     // A selected dependency may later get cheaper; retain the path actually used for this cost.
     public record ProductionPath(ItemValuation valuation, SourceStep step) {}
 
-    public record IngredientUse(Item item, @Nullable Item remainder, float cost, @Nullable ProductionPath path) {
-        public IngredientUse(Item item, @Nullable Item remainder, float cost) {
+    public record IngredientUse(Item item, @Nullable Item remainder, double cost, @Nullable ProductionPath path) {
+        public IngredientUse(Item item, @Nullable Item remainder, double cost) {
             this(item, remainder, cost, null);
         }
     }

@@ -6,6 +6,7 @@ import com.holysweet.sweetbusiness.export.ExportData;
 import com.holysweet.sweetbusiness.export.ExportReport;
 import com.holysweet.sweetbusiness.recipe.RecipeIndex;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
+import com.holysweet.sweetbusiness.valuation.ValueMath;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.IngredientInput;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.RecipeInput;
@@ -79,6 +80,6 @@ public final class UnresolvedReport implements ExportReport {
     }
 
     private static boolean isUsable(ItemValuation value) {
-        return value.isKnown() && Float.isFinite(value.value()) && value.value() > 0.00001f;
+        return ValueMath.isUsable(value.value());
     }
 }

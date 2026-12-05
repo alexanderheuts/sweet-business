@@ -2,6 +2,7 @@ package com.holysweet.sweetbusiness.valuation.renewable;
 
 import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator.CropEvaluation;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
+import com.holysweet.sweetbusiness.valuation.ValueMath;
 import net.minecraft.world.item.Item;
 
 import java.util.HashMap;
@@ -11,7 +12,7 @@ public final class CropValuator {
 
     private CropValuator() {}
 
-    public static Map<Item, ItemValuation> valueNaturalCrops(Map<Item, CropEvaluation> crops, float baseline) {
+    public static Map<Item, ItemValuation> valueNaturalCrops(Map<Item, CropEvaluation> crops, double baseline) {
         Map<Item, ItemValuation> values = new HashMap<>();
         crops.forEach((plantingItem, crop) -> {
             if (!crop.hasWorldgenSource()) return;
@@ -28,7 +29,7 @@ public final class CropValuator {
         crops.forEach((plantingItem, crop) -> {
             if (crop.hasWorldgenSource()) return;
             ItemValuation seed = knownValues.get(plantingItem);
-            if (seed == null || !Float.isFinite(seed.value()) || seed.value() <= 0 || seed.techLevel() < 1) return;
+            if (seed == null || !ValueMath.isUsable(seed.value()) || seed.techLevel() < 1) return;
 
             values.merge(plantingItem, seed.withBulkFarmable(crop.bulkFarmable()), CropValuator::cheapest);
             ItemValuation harvest = new ItemValuation(seed.value(), seed.depth() + 1,
@@ -41,8 +42,8 @@ public final class CropValuator {
     }
 
     private static ItemValuation cheapest(ItemValuation first, ItemValuation second) {
-        if (second.value() < first.value()
-                || (second.value() == first.value() && second.techLevel() < first.techLevel())) return second;
+        if (ValueMath.isCheaper(second.value(), first.value())
+                || (ValueMath.isEquivalent(second.value(), first.value()) && second.techLevel() < first.techLevel())) return second;
         return first;
     }
 }

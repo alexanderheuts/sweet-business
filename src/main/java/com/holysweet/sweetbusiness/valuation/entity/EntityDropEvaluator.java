@@ -1,6 +1,7 @@
 package com.holysweet.sweetbusiness.valuation.entity;
 
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
+import com.holysweet.sweetbusiness.valuation.ValueMath;
 import com.holysweet.sweetbusiness.util.Constants;
 
 import com.holysweet.sweetbusiness.evaluation.entity.EntityTierEvaluator.EntityTier;
@@ -59,8 +60,8 @@ public final class EntityDropEvaluator {
                 return;
             }
             values.forEach((item, value) -> {
-                float unitValue = value.floatValue();
-                if (!Float.isFinite(unitValue) || unitValue <= 0) {
+                double unitValue = value;
+                if (!ValueMath.isUsable(unitValue)) {
                     LOGGER.error("Invalid loot value {} for {} from {}", value,
                             BuiltInRegistries.ITEM.getKey(item), BuiltInRegistries.ENTITY_TYPE.getKey(type));
                     return;
@@ -110,8 +111,8 @@ public final class EntityDropEvaluator {
 
     private static DropAnchor cheapestSource(DropAnchor first, DropAnchor second) {
         DropAnchor cheapest = first;
-        if (second.valuation().value() < first.valuation().value()
-                || (second.valuation().value() == first.valuation().value()
+        if (ValueMath.isCheaper(second.valuation().value(), first.valuation().value())
+                || (ValueMath.isEquivalent(second.valuation().value(), first.valuation().value())
                 && second.valuation().techLevel() < first.valuation().techLevel())) {
             cheapest = second;
         }

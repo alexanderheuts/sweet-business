@@ -132,11 +132,11 @@ final class ProductionValuationCalculator {
         inherited.itemValues().forEach((item, lower) -> {
             ItemValuation current = itemValues.get(item);
             if (current != null && current.isConfigOverride() && !lower.isConfigOverride()) return;
-            if (current != null && !lower.isConfigOverride() && current.value() < lower.value()) return;
+            if (current != null && !lower.isConfigOverride() && ValueMath.isCheaper(current.value(), lower.value())) return;
             ItemValuation carried = lower;
             if (current != null && current.isConfigOverride()
                     && current.calculatedCost() > 0
-                    && (lower.calculatedCost() <= 0 || current.calculatedCost() < lower.calculatedCost())) {
+                    && (lower.calculatedCost() <= 0 || ValueMath.isCheaper(current.calculatedCost(), lower.calculatedCost()))) {
                 carried = lower.withCalculatedCost(current.calculatedCost());
             }
             itemValues.put(item, carried);
@@ -162,14 +162,14 @@ final class ProductionValuationCalculator {
                     anchorSources.put(blockItem, block.source());
                 } else if (existing.isConfigOverride()) {
                     itemValues.put(blockItem, existing.withCalculatedCost(block.value()));
-                } else if (!shortestPath && block.value() < existing.value()) {
+                } else if (!shortestPath && ValueMath.isCheaper(block.value(), existing.value())) {
                     itemValues.put(blockItem, new ItemValuation(block.value(), 0, block.techLevel(), false));
                     anchorSources.put(blockItem, block.source());
                 }
             }
             for (var drop : block.drops().entrySet()) {
                 Item item = drop.getKey();
-                float value = drop.getValue().floatValue();
+                double value = drop.getValue();
                 worldgenAnchors.add(item);
                 ItemValuation existing = itemValues.get(item);
                 if (existing == null) {
@@ -177,7 +177,7 @@ final class ProductionValuationCalculator {
                     anchorSources.put(item, new AnchorSource("block_drop", block.lootTableId().toString()));
                 } else if (existing.isConfigOverride()) {
                     itemValues.put(item, existing.withCalculatedCost(value));
-                } else if (!shortestPath && value < existing.value()) {
+                } else if (!shortestPath && ValueMath.isCheaper(value, existing.value())) {
                     itemValues.put(item, new ItemValuation(value, 0, block.techLevel(), false));
                     anchorSources.put(item, new AnchorSource("block_drop", block.lootTableId().toString()));
                 }
@@ -203,8 +203,8 @@ final class ProductionValuationCalculator {
             if (!worldgenAnchors.contains(item)) {
                 if (existing.isConfigOverride()) {
                     merged = existing.withCalculatedCost(candidate.value());
-                } else if (candidate.value() < existing.value()
-                        || (candidate.value() == existing.value() && candidate.techLevel() < existing.techLevel())) {
+                } else if (ValueMath.isCheaper(candidate.value(), existing.value())
+                        || (ValueMath.isEquivalent(candidate.value(), existing.value()) && candidate.techLevel() < existing.techLevel())) {
                     merged = candidate;
                     anchorSources.put(item, new AnchorSource("mob_loot", anchor.lootTableId().toString()));
                 }
@@ -225,11 +225,11 @@ final class ProductionValuationCalculator {
                 anchorSources.remove(item);
             } else if (existing.isConfigOverride()) {
                 if (!candidate.isConfigOverride() && (existing.calculatedCost() <= 0
-                        || candidate.value() < existing.calculatedCost() - 0.00001f)) {
+                        || ValueMath.isCheaper(candidate.value(), existing.calculatedCost()))) {
                     merged = existing.withCalculatedCost(candidate.value());
                 }
-            } else if (!anchors.contains(item) && (candidate.value() < existing.value() - 0.00001f
-                    || (candidate.value() == existing.value() && candidate.techLevel() < existing.techLevel()))) {
+            } else if (!anchors.contains(item) && (ValueMath.isCheaper(candidate.value(), existing.value())
+                    || (ValueMath.isEquivalent(candidate.value(), existing.value()) && candidate.techLevel() < existing.techLevel()))) {
                 merged = candidate;
                 anchorSources.remove(item);
             }
@@ -372,7 +372,7 @@ final class ProductionValuationCalculator {
         if (!shortestPath && includeConfiguredAnchors && configured != null
                 && !withinTier(configured.value().techLevel())) return false;
 
-        float totalValue = 0.0f;
+        double totalValue = 0.0;
         int maxIngredientDepth = 0;
         int recipeTechLevel = typeProps.techTier(); // Start at the machine's tier
         boolean isRecipeBulkFarmable = !typeProps.isManual(); // If the machine is manual, it is NOT bulk farmable
@@ -383,8 +383,8 @@ final class ProductionValuationCalculator {
         int ingredientDepthLimit = shortestPath ? recipe.ingredients().stream()
                 .mapToInt(ingredient -> ingredient.alternatives().stream()
                         .map(option -> ingredientValues.get(option.item()))
-                        .filter(value -> value != null && value.isKnown() && Float.isFinite(value.value())
-                                && value.value() > 0.00001f && value.depth() < baselineDepth)
+                        .filter(value -> value != null && ValueMath.isUsable(value.value())
+                                && value.depth() < baselineDepth)
                         .mapToInt(ItemValuation::depth).min().orElse(Integer.MAX_VALUE))
                 .max().orElse(0) : Integer.MAX_VALUE;
 
@@ -392,7 +392,7 @@ final class ProductionValuationCalculator {
             ItemValuation cheapest = findCheapestIngredientCost(ingredient, selectedIngredients, ingredientDepthLimit);
 
             // Short-circuit abort on the first unpriced/missing ingredient
-            if (cheapest == null || cheapest.value() <= 0.00001f) {
+            if (cheapest == null || !ValueMath.isUsable(cheapest.value())) {
                 canResolve = false;
                 break;
             }
@@ -407,13 +407,13 @@ final class ProductionValuationCalculator {
         }
 
         // If it can't resolve OR totalValue is still 0, the recipe had no valid ingredient path.
-        if (!canResolve || totalValue <= 0.00001f) {
+        if (!canResolve || !ValueMath.isUsable(totalValue)) {
             return false;
         }
 
         if (!shortestPath && bulkRenewableItems.contains(resultItem)) isRecipeBulkFarmable = true;
-        float finalValue = (float) inputs.processing().tax(type).calculateUnitValue(totalValue, recipe.outputCount());
-        if (!Float.isFinite(finalValue) || finalValue <= 0) return false;
+        double finalValue = inputs.processing().tax(type).calculateUnitValue(totalValue, recipe.outputCount());
+        if (!ValueMath.isUsable(finalValue)) return false;
         int newDepth = maxIngredientDepth + 1;
 
         ItemValuation existingValuation = itemValues.get(resultItem);
@@ -446,7 +446,7 @@ final class ProductionValuationCalculator {
 
     private ItemValuation findCheapestIngredientCost(IngredientInput ingredient, List<IngredientUse> selectedIngredients,
                                                     int depthLimit) {
-        float cheapestValue = Float.MAX_VALUE;
+        double cheapestValue = Double.MAX_VALUE;
         int bestDepth = 0;
         int bestTechLevel = 0;
         boolean bestIsBulkFarmable = false; // Assume worst case initially
@@ -461,10 +461,9 @@ final class ProductionValuationCalculator {
             Item item = option.item();
             ItemValuation valuation = ingredientValues.get(item);
 
-            if (valuation != null && withinTier(valuation.techLevel()) && (!shortestPath || valuation.isKnown()
-                    && Float.isFinite(valuation.value()) && valuation.value() > 0.00001f
-                    && valuation.depth() <= depthLimit && valuation.depth() < baselineDepth)) {
-                float currentCost = valuation.value();
+            if (valuation != null && ValueMath.isUsable(valuation.value()) && withinTier(valuation.techLevel())
+                    && (!shortestPath || valuation.depth() <= depthLimit && valuation.depth() < baselineDepth)) {
+                double currentCost = valuation.value();
                 int currentTechLevel = valuation.techLevel();
 
                 // Remainders were captured from the ingredient stacks when the inputs were prepared.
@@ -472,13 +471,14 @@ final class ProductionValuationCalculator {
                     Item remainderItem = option.remainder();
                     ItemValuation remainderValuation = ingredientValues.get(remainderItem);
 
-                    if (remainderValuation != null && withinTier(remainderValuation.techLevel())) {
-                        currentCost = Math.max(0.01f, currentCost - remainderValuation.value());
+                    if (remainderValuation != null && ValueMath.isUsable(remainderValuation.value())
+                            && withinTier(remainderValuation.techLevel())) {
+                        currentCost = Math.max(0.01, currentCost - remainderValuation.value());
                         if (!shortestPath) currentTechLevel = Math.max(currentTechLevel, remainderValuation.techLevel());
                     }
                 }
 
-                if (!resolved || currentCost < cheapestValue) {
+                if (!resolved || ValueMath.isCheaper(currentCost, cheapestValue)) {
                     cheapestValue = currentCost;
                     bestDepth = valuation.depth();
                     bestTechLevel = currentTechLevel;
@@ -498,21 +498,21 @@ final class ProductionValuationCalculator {
 
     private static boolean prefersBaseline(ItemValuation candidate, ItemValuation existing) {
         return candidate.depth() < existing.depth()
-                || candidate.depth() == existing.depth() && candidate.value() < existing.value();
+                || candidate.depth() == existing.depth() && ValueMath.isCheaper(candidate.value(), existing.value());
     }
 
     private boolean updateManufacturingCost(Item item, ItemValuation candidate, SourceStep step) {
-        if (!withinTier(candidate.techLevel()) || !Float.isFinite(candidate.value()) || candidate.value() <= 0) return false;
+        if (!withinTier(candidate.techLevel()) || !ValueMath.isUsable(candidate.value())) return false;
         var configured = inputs.configuredAnchors().get(item);
         if (includeConfiguredAnchors && configured != null && !withinTier(configured.value().techLevel())) return false;
         ItemValuation existing = itemValues.get(item);
         if (existing != null && existing.isConfigOverride()) {
-            if (existing.calculatedCost() > 0 && candidate.value() >= existing.calculatedCost()) return false;
+            if (existing.calculatedCost() > 0 && !ValueMath.isCheaper(candidate.value(), existing.calculatedCost())) return false;
             itemValues.put(item, existing.withCalculatedCost(candidate.value()));
             return true;
         }
         // An equal-cost route keeps the inherited path, including its original depth and source.
-        if (existing != null && candidate.value() >= existing.value()) return false;
+        if (existing != null && !ValueMath.isCheaper(candidate.value(), existing.value())) return false;
         itemValues.put(item, candidate);
         anchorSources.remove(item);
         sourceSteps.put(item, step);
@@ -553,7 +553,7 @@ final class ProductionValuationCalculator {
     }
 
     private static boolean sameBaselineRank(ItemValuation first, ItemValuation second) {
-        return first.depth() == second.depth() && first.value() == second.value();
+        return first.depth() == second.depth() && ValueMath.isEquivalent(first.value(), second.value());
     }
 
     private static boolean prefersStep(SourceStep candidate, SourceStep existing) {
