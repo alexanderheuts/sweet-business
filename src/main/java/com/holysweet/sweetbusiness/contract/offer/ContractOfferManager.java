@@ -1,0 +1,50 @@
+package com.holysweet.sweetbusiness.contract.offer;
+
+import com.holysweet.sweetbusiness.contract.Contract;
+import com.holysweet.sweetbusiness.contract.ContractGenerationService;
+import com.holysweet.sweetbusiness.contract.ContractRules;
+import com.holysweet.sweetbusiness.util.Constants;
+import net.minecraft.server.MinecraftServer;
+
+import java.util.Optional;
+import java.util.UUID;
+
+public final class ContractOfferManager {
+
+    private ContractOfferManager() {}
+
+    public static Optional<DailyContractOffers> getOffers(MinecraftServer server, UUID ledgerId) {
+        requireServerThread(server);
+        long day = currentDay(server);
+        var data = ContractOffersSavedData.get(server);
+        var existing = data.find(ledgerId);
+        if (existing.isPresent() && existing.get().day() == day) return existing;
+
+        var generated = ContractGenerationService.generateOffers(server, ledgerId, day);
+        generated.ifPresent(offers -> data.put(ledgerId, offers));
+        return generated;
+    }
+
+    public static Optional<Contract> accept(MinecraftServer server, UUID ledgerId, long expectedDay,
+                                            int tier, int slot, UUID expectedContractId) {
+        requireServerThread(server);
+        if (expectedDay != currentDay(server) || !ContractRules.isValidTier(tier)
+                || slot < 0 || slot >= Constants.CONTRACT_OFFERS_PER_TIER) return Optional.empty();
+        var data = ContractOffersSavedData.get(server);
+        var daily = data.find(ledgerId);
+        if (daily.isEmpty() || daily.get().day() != expectedDay) return Optional.empty();
+        var contract = daily.get().getOffer(tier, slot);
+        if (contract.isEmpty() || !contract.get().id().equals(expectedContractId)) return Optional.empty();
+
+        data.put(ledgerId, daily.get().withoutOffer(tier, slot));
+        return contract;
+    }
+
+    private static long currentDay(MinecraftServer server) {
+        return Math.floorDiv(server.overworld().getDayTime(), Constants.TICKS_PER_MINECRAFT_DAY);
+    }
+
+    private static void requireServerThread(MinecraftServer server) {
+        if (!server.isSameThread()) throw new IllegalStateException("Contract offers must be accessed on the server thread");
+    }
+}

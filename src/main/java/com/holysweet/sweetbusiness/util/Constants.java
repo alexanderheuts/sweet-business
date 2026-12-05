@@ -25,6 +25,10 @@ public final class Constants {
     public static final double CONTRACT_MIN_LINE_WEIGHT = 0.1;
     public static final double CONTRACT_MAX_LINE_WEIGHT = 0.9;
     public static final double DEFAULT_CONTRACT_EXTRA_LINE_CHANCE = 15.0;
+    public static final int CONTRACT_OFFERS_PER_TIER = 3;
+    public static final int DAILY_CONTRACT_OFFER_COUNT =
+            (MAX_CONTRACT_TIER - MIN_CONTRACT_TIER + 1) * CONTRACT_OFFERS_PER_TIER;
+    public static final long TICKS_PER_MINECRAFT_DAY = 24000L;
 
     // Valuation Engine Defaults
     public static final int ENGINE_MAX_ITERATIONS = 25;
