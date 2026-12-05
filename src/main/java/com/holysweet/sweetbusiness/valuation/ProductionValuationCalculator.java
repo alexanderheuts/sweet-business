@@ -12,6 +12,7 @@ import com.holysweet.sweetbusiness.valuation.renewable.CropValuator;
 import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator;
 import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator.TreeValue;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator;
+import com.holysweet.sweetbusiness.valuation.recipe.BaselineMobAnchorResolver;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -43,6 +44,7 @@ final class ProductionValuationCalculator {
     private final Map<Item, SourceStep> sourceSteps = new HashMap<>();
     private final Map<Item, ItemValuation> diagnosticCosts = new HashMap<>();
     private Set<Item> fixedAnchors = Set.of();
+    private Set<Item> preservedBaselineItems = Set.of();
     private int baselineDepth = Integer.MAX_VALUE;
     private boolean includeConfiguredAnchors;
 
@@ -87,7 +89,7 @@ final class ProductionValuationCalculator {
                     new AnchorSource("tree", BuiltInRegistries.ITEM.getKey(anchor.plantingItem()).toString()));
             worldgenAnchors.add(item);
         });
-        seedMobAnchors(worldgenAnchors);
+        if (!shortestPath) seedMobAnchors(worldgenAnchors);
         if (!shortestPath && includeConfiguredAnchors) {
             inputs.configuredAnchors().forEach((item, anchor) -> {
                 if (!withinTier(anchor.value().techLevel())) {
@@ -114,7 +116,8 @@ final class ProductionValuationCalculator {
         inputs.naturalTreeAnchors().forEach((item, anchor) -> {
             if (withinTier(anchor.valuation().techLevel())) renewableAnchors.add(item);
         });
-        int iterations = runManufacturingCostLoop(inputs.crops(), renewableAnchors, worldgenAnchors);
+        int iterations = shortestPath ? runBaselineStages(renewableAnchors)
+                : runManufacturingCostLoop(inputs.crops(), renewableAnchors, worldgenAnchors);
         int unresolved = (int) inputs.recipes().stream()
                 .filter(recipe -> !itemValues.getOrDefault(recipe.output(), ItemValuation.UNKNOWN).isKnown()).count();
         return new EconomyResult(itemValues, anchorSources, sourceSteps, iterations, unresolved);
@@ -184,8 +187,7 @@ final class ProductionValuationCalculator {
     }
 
     private void seedMobAnchors(Set<Item> worldgenAnchors) {
-        var anchors = shortestPath ? inputs.mobAnchors()
-                : EntityDropEvaluator.anchorsAtTier(inputs.mobAnchorSources(), maximumTier);
+        var anchors = EntityDropEvaluator.anchorsAtTier(inputs.mobAnchorSources(), maximumTier);
         anchors.forEach((item, anchor) -> {
             ItemValuation candidate = anchor.valuation();
             if (!withinTier(candidate.techLevel())) return;
@@ -257,7 +259,6 @@ final class ProductionValuationCalculator {
     }
 
     private int runManufacturingCostLoop(Map<Item, CropEvaluation> crops, Set<Item> renewableAnchors, Set<Item> worldgenAnchors) {
-        if (shortestPath) return runBaselineLoop(renewableAnchors);
         Set<Item> bulkRenewableItems = new HashSet<>(crops.keySet());
         crops.values().forEach(crop -> bulkRenewableItems.addAll(crop.harvestItems()));
         inputs.trees().values().forEach(tree -> bulkRenewableItems.addAll(tree.outputs().keySet()));
@@ -288,10 +289,50 @@ final class ProductionValuationCalculator {
         return iteration;
     }
 
+    private int runBaselineStages(Set<Item> renewableAnchors) {
+        int iterations = runBaselineLoop(renewableAnchors);
+
+        preservedBaselineItems = Set.copyOf(itemValues.keySet());
+        Set<Item> mobRoots = new HashSet<>();
+        while (true) {
+            Set<Item> additions = BaselineMobAnchorResolver.select(inputs, itemValues);
+            if (additions.isEmpty()) {
+                // Structural reachability cannot guarantee a finite, usable price.
+                // Keep a valid acquisition fallback if numerical valuation still cannot resolve it.
+                var fallback = inputs.mobAnchors().entrySet().stream()
+                        .filter(entry -> !itemValues.getOrDefault(entry.getKey(), ItemValuation.UNKNOWN).isKnown())
+                        .filter(entry -> BaselineMobAnchorResolver.isAcquisitionValue(entry.getValue().valuation()))
+                        .min(Comparator.<Map.Entry<Item, EntityDropEvaluator.DropAnchor>>
+                                comparingDouble(entry -> entry.getValue().valuation().value())
+                                .thenComparing(entry -> BuiltInRegistries.ITEM.getKey(entry.getKey()).toString()));
+                if (fallback.isEmpty()) return iterations;
+                additions = Set.of(fallback.get().getKey());
+            }
+            for (Item item : additions) {
+                var anchor = inputs.mobAnchors().get(item);
+                itemValues.put(item, anchor.valuation());
+                AnchorSource source = new AnchorSource("mob_loot", anchor.lootTableId().toString());
+                anchorSources.put(item, source);
+                sourceSteps.put(item, new SourceStep(source.type(), source.detail(), 1, 0, List.of()));
+                mobRoots.add(item);
+            }
+            Set<Item> fixed = new HashSet<>(preservedBaselineItems);
+            fixed.addAll(mobRoots);
+            fixedAnchors = Set.copyOf(fixed);
+
+            // Recompute only the mob-dependent portion when an additional fallback is needed.
+            itemValues.keySet().retainAll(fixedAnchors);
+            anchorSources.keySet().retainAll(fixedAnchors);
+            sourceSteps.keySet().retainAll(fixedAnchors);
+            iterations += runBaselineLoop(renewableAnchors);
+        }
+    }
+
     private int runBaselineLoop(Set<Item> renewableAnchors) {
         List<RecipeInput> recipes = inputs.recipes().stream()
                 .sorted(Comparator.comparing(recipe -> recipe.id().toString())).toList();
-        int maximumDepth = recipes.size() + inputs.crops().size() + inputs.trees().size() + 1;
+        int existingDepth = itemValues.values().stream().mapToInt(ItemValuation::depth).max().orElse(0);
+        int maximumDepth = existingDepth + recipes.size() + inputs.crops().size() + inputs.trees().size() + 1;
         // Finalize one depth layer at a time. A shallow route can cost more than an
         // earlier-discovered deep route; downstream prices must never retain that old discount.
         for (baselineDepth = 1; baselineDepth <= maximumDepth; baselineDepth++) {
@@ -300,7 +341,9 @@ final class ProductionValuationCalculator {
             for (RecipeInput recipe : recipes) {
                 changed |= updateRecipeManufacturingCost(recipe, renewableAnchors, Set.of());
             }
-            if (!changed) return baselineDepth;
+            // Later stages can depend on preserved items several steps deep, so
+            // an empty shallow layer does not necessarily mean discovery is finished.
+            if (!changed && baselineDepth > existingDepth) return baselineDepth;
         }
         return maximumDepth;
     }
@@ -315,6 +358,7 @@ final class ProductionValuationCalculator {
     private boolean updateRecipeManufacturingCost(RecipeInput recipe, Set<Item> renewableAnchors, Set<Item> bulkRenewableItems) {
         Item resultItem = recipe.output();
         ItemValuation current = itemValues.get(resultItem);
+        if (shortestPath && preservedBaselineItems.contains(resultItem)) return false;
         if (shortestPath && fixedAnchors.contains(resultItem) && !current.isConfigOverride()) return false;
         if (shortestPath && current != null && !current.isConfigOverride() && current.depth() < baselineDepth) return false;
         if (renewableAnchors.contains(resultItem) && current != null && !current.isConfigOverride()) return false;
