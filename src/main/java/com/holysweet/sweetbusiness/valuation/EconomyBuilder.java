@@ -76,7 +76,7 @@ public final class EconomyBuilder {
         var crops = CropEvaluator.evaluateCrops(CropDiscoverer.discoverCrops(server.overworld(), placements, grass, structures));
         var cropAnchors = CropValuator.valueNaturalCrops(crops, ValuationConfig.CROP_BASELINE.get().floatValue());
         var entityLoot = EntityLootDiscoverer.discoverLoot(server, entityDiscovery.properties());
-        var mobAnchors = EntityDropEvaluator.evaluateDrops(entityTiers, entityLoot, ValuationConfig.MOB_XP_VALUE_MULTIPLIER.get());
+        var mobDrops = EntityDropEvaluator.evaluateDropSources(entityTiers, entityLoot, ValuationConfig.MOB_XP_VALUE_MULTIPLIER.get());
 
         List<RecipeInput> recipes = new ArrayList<>();
         for (var holder : server.getRecipeManager().getRecipes()) {
@@ -98,7 +98,8 @@ public final class EconomyBuilder {
                 naturalBlocks, naturalFeatures, craftableItems);
         var treeSettings = new TreeValuator.Settings(ValuationConfig.SAPLING_BASELINE.get(), ValuationConfig.TREE_WOOD_BASELINE.get());
         var treeAnchors = TreeValuator.valueNaturalTrees(trees, treeSettings);
-        return new EconomyInputs(configuredAnchors, blocks, crops, cropAnchors, trees, treeAnchors, treeSettings, mobAnchors, entityTiers,
+        return new EconomyInputs(configuredAnchors, blocks, crops, cropAnchors, trees, treeAnchors, treeSettings,
+                mobDrops.anchors(), mobDrops.sources(), entityTiers,
                 entityDiscovery.failures(), entityLoot.expectedDrops(), recipes, processing);
     }
 

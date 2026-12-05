@@ -1,8 +1,11 @@
 package com.holysweet.sweetbusiness.command;
 
 import com.holysweet.sweetbusiness.valuation.EconomyResult;
+import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
+import com.holysweet.sweetbusiness.util.Constants;
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandBuildContext;
@@ -13,7 +16,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -24,26 +28,32 @@ public class TraceCommand {
     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandBuildContext buildContext) {
         return Commands.literal("trace")
                 .then(Commands.argument("item", ItemArgument.item(buildContext))
-                        .executes(context -> execute(context, false))
-                        .then(Commands.literal("manufacturing").executes(context -> execute(context, true))));
+                        .executes(context -> execute(context, false, Constants.MAX_CONTRACT_TIER))
+                        .then(Commands.literal("manufacturing")
+                                .executes(context -> execute(context, true, Constants.MAX_CONTRACT_TIER))
+                                .then(Commands.argument("tier", IntegerArgumentType.integer(
+                                                Constants.MIN_CONTRACT_TIER, Constants.MAX_CONTRACT_TIER))
+                                        .executes(context -> execute(context, true,
+                                                IntegerArgumentType.getInteger(context, "tier"))))));
     }
 
-    private static int execute(CommandContext<CommandSourceStack> context, boolean manufacturing) {
+    private static int execute(CommandContext<CommandSourceStack> context, boolean manufacturing, int tier) {
         var snapshot = ValuationEngine.getInstance().getEconomy();
         if (snapshot.isEmpty()) {
             context.getSource().sendFailure(Component.literal("Economy data is unavailable."));
             return 0;
         }
         Item item = ItemArgument.getItem(context, "item").getItem();
-        EconomyResult result = manufacturing ? snapshot.get().manufacturing() : snapshot.get().baseline();
-        send(context, manufacturing ? "Manufacturing cost trace" : "Shortest-path baseline trace");
-        printStep(context, result, item, "", new HashSet<>());
+        EconomyResult result = manufacturing ? snapshot.get().manufacturing().atTier(tier) : snapshot.get().baseline();
+        send(context, manufacturing ? "Manufacturing cost trace | Tier ceiling: " + tier : "Shortest-path baseline trace");
+        printStep(context, result, item, result.getValuation(item), result.sourceSteps().get(item), "",
+                Collections.newSetFromMap(new IdentityHashMap<>()));
         return Command.SINGLE_SUCCESS;
     }
 
     private static void printStep(CommandContext<CommandSourceStack> context, EconomyResult result,
-                                  Item item, String indent, Set<Item> expanded) {
-        var value = result.getValuation(item);
+                                  Item item, ItemValuation value,
+                                  EconomyResult.SourceStep step, String indent, Set<EconomyResult.SourceStep> expanded) {
         String itemId = BuiltInRegistries.ITEM.getKey(item).toString();
         if (!value.isKnown()) {
             send(context, indent + itemId + " | UNKNOWN");
@@ -51,13 +61,12 @@ public class TraceCommand {
         }
         send(context, String.format(Locale.ROOT, "%s%s | Value: %.5f | Depth: %d | Tier: %d",
                 indent, itemId, value.value(), value.depth(), value.techLevel()));
-        if (!expanded.add(item)) {
-            send(context, indent + "  (already shown)");
-            return;
-        }
-        var step = result.sourceSteps().get(item);
         if (step == null) {
             send(context, indent + "  Source step unavailable.");
+            return;
+        }
+        if (!expanded.add(step)) {
+            send(context, indent + "  (path already shown)");
             return;
         }
         send(context, indent + "  Source: " + step.source() + " | " + step.detail());
@@ -69,14 +78,21 @@ public class TraceCommand {
         send(context, String.format(Locale.ROOT, "%s  Yield: %d | Processing markup: %.2f%%",
                 indent, step.outputCount(), step.markupPercentage()));
         Map<Item, Integer> counts = new LinkedHashMap<>();
-        step.ingredients().forEach(ingredient -> counts.merge(ingredient.item(), 1, Integer::sum));
+        Map<Item, EconomyResult.IngredientUse> ingredients = new LinkedHashMap<>();
+        for (var ingredient : step.ingredients()) {
+            counts.merge(ingredient.item(), 1, Integer::sum);
+            ingredients.putIfAbsent(ingredient.item(), ingredient);
+        }
         double inputCost = step.ingredients().stream().mapToDouble(EconomyResult.IngredientUse::cost).sum();
         send(context, String.format(Locale.ROOT, "%s  Input cost after remainder credits: %.5f", indent, inputCost));
         step.ingredients().stream().filter(ingredient -> ingredient.remainder() != null).forEach(ingredient ->
                 send(context, indent + "  Returned item: " + BuiltInRegistries.ITEM.getKey(ingredient.remainder())));
-        counts.forEach((ingredient, count) -> {
+        counts.forEach((itemKey, count) -> {
             send(context, indent + "  " + count + "x ingredient:");
-            printStep(context, result, ingredient, indent + "    ", expanded);
+            var ingredient = ingredients.get(itemKey);
+            var path = ingredient.path();
+            printStep(context, result, itemKey, path == null ? result.getValuation(itemKey) : path.valuation(),
+                    path == null ? result.sourceSteps().get(itemKey) : path.step(), indent + "    ", expanded);
         });
     }
 

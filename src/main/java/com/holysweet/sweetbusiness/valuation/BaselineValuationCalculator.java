@@ -5,6 +5,6 @@ public final class BaselineValuationCalculator {
     private BaselineValuationCalculator() {}
 
     public static EconomyResult calculate(EconomyInputs inputs, boolean includeConfiguredAnchors) {
-        return ProductionValuationCalculator.calculate(inputs, includeConfiguredAnchors, true);
+        return ProductionValuationCalculator.calculateBaseline(inputs, includeConfiguredAnchors);
     }
 }

@@ -1,6 +1,7 @@
 package com.holysweet.sweetbusiness.valuation.entity;
 
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
+import com.holysweet.sweetbusiness.util.Constants;
 
 import com.holysweet.sweetbusiness.evaluation.entity.EntityTierEvaluator.EntityTier;
 import com.holysweet.sweetbusiness.discovery.entity.EntityLootDiscoverer.DiscoveryResult;
@@ -14,6 +15,9 @@ import org.slf4j.Logger;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 
 public final class EntityDropEvaluator {
 
@@ -23,9 +27,19 @@ public final class EntityDropEvaluator {
 
     public record DropAnchor(ItemValuation valuation, ResourceLocation lootTableId) {}
 
-    public static Map<Item, DropAnchor> evaluateDrops(Map<EntityType<?>, EntityTier> tiers,
+    public record DropEvaluation(Map<Item, DropAnchor> anchors, Map<Item, List<DropAnchor>> sources) {
+        public DropEvaluation {
+            anchors = Map.copyOf(anchors);
+            Map<Item, List<DropAnchor>> snapshot = new HashMap<>();
+            sources.forEach((item, candidates) -> snapshot.put(item, List.copyOf(candidates)));
+            sources = Map.copyOf(snapshot);
+        }
+    }
+
+    public static DropEvaluation evaluateDropSources(Map<EntityType<?>, EntityTier> tiers,
             DiscoveryResult discovery, double xpValueMultiplier) {
         Map<Item, DropAnchor> anchors = new HashMap<>();
+        Map<Item, List<DropAnchor>> sources = new HashMap<>();
         discovery.failures().forEach((type, reason) -> LOGGER.error("Could not simulate loot for {}: {}",
                 BuiltInRegistries.ENTITY_TYPE.getKey(type), reason));
 
@@ -52,13 +66,25 @@ public final class EntityDropEvaluator {
                     return;
                 }
                 ItemValuation candidate = new ItemValuation(unitValue, 0, tier.tier(), tier.farmable());
-                anchors.merge(item, new DropAnchor(candidate, tier.lootTableId().location()), EntityDropEvaluator::cheapestSource);
+                DropAnchor source = new DropAnchor(candidate, tier.lootTableId().location());
+                anchors.merge(item, source, EntityDropEvaluator::cheapestSource);
+                sources.computeIfAbsent(item, ignored -> new ArrayList<>()).add(source);
                 LOGGER.debug("Mob: {} | Item: {} | Expected yield: {} | Budget: {} | Unit value: {}",
                         BuiltInRegistries.ENTITY_TYPE.getKey(type), BuiltInRegistries.ITEM.getKey(item),
                         drops.get(item), budget, value);
             });
         });
         LOGGER.info("Mapped mob-drop anchors: {}", anchors.size());
+        return new DropEvaluation(anchors, sources);
+    }
+
+    public static Map<Item, DropAnchor> anchorsAtTier(Map<Item, List<DropAnchor>> sources, int maximumTier) {
+        Map<Item, DropAnchor> anchors = new HashMap<>();
+        sources.forEach((item, candidates) -> candidates.stream()
+                .filter(candidate -> candidate.valuation().techLevel() >= Constants.MIN_CONTRACT_TIER
+                        && candidate.valuation().techLevel() <= maximumTier)
+                .sorted(Comparator.comparing(candidate -> candidate.lootTableId().toString()))
+                .forEach(candidate -> anchors.merge(item, candidate, EntityDropEvaluator::cheapestSource)));
         return Map.copyOf(anchors);
     }
 

@@ -19,7 +19,14 @@ public record EconomyResult(Map<Item, ItemValuation> itemValues, Map<Item, Ancho
     public record AnchorSource(String type, String detail) {}
     public record AnchorEntry(ItemValuation valuation, String source, String sourceDetail) {}
 
-    public record IngredientUse(Item item, @Nullable Item remainder, float cost) {}
+    // A selected dependency may later get cheaper; retain the path actually used for this cost.
+    public record ProductionPath(ItemValuation valuation, SourceStep step) {}
+
+    public record IngredientUse(Item item, @Nullable Item remainder, float cost, @Nullable ProductionPath path) {
+        public IngredientUse(Item item, @Nullable Item remainder, float cost) {
+            this(item, remainder, cost, null);
+        }
+    }
 
     public record SourceStep(String source, String detail, int outputCount,
                              double markupPercentage, List<IngredientUse> ingredients) {

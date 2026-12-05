@@ -3,7 +3,6 @@ package com.holysweet.sweetbusiness.valuation;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
 import com.holysweet.sweetbusiness.evaluation.entity.EntityTierEvaluator.EntityTier;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorEntry;
-import com.holysweet.sweetbusiness.valuation.recipe.ProcessingTax;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
@@ -18,7 +17,7 @@ public final class ValuationEngine {
 
     private volatile Economy economy;
 
-    public record Economy(EconomyInputs inputs, EconomyResult baseline, EconomyResult manufacturing) {}
+    public record Economy(EconomyInputs inputs, EconomyResult baseline, ManufacturingCosts manufacturing) {}
 
     private ValuationEngine() {}
 
@@ -43,11 +42,6 @@ public final class ValuationEngine {
         return Optional.ofNullable(economy);
     }
 
-    public ItemValuation getManufacturingCost(Item item) {
-        Economy current = economy;
-        return current == null ? ItemValuation.UNKNOWN : current.manufacturing().getValuation(item);
-    }
-
     public Optional<EconomyInputs> getCalculationInputs() {
         return Optional.ofNullable(economy).map(Economy::inputs);
     }
@@ -62,26 +56,15 @@ public final class ValuationEngine {
         return current == null ? Map.of() : current.inputs().unidentifiedEntities();
     }
 
-    public Map<EntityType<?>, Map<Item, Double>> getEntityDrops() {
-        Economy current = economy;
-        return current == null ? Map.of() : current.inputs().entityDrops();
-    }
-
     public Map<RecipeType<?>, RecipeTypeProperties> getProcessingRules() {
         Economy current = economy;
         return current == null ? Map.of() : current.inputs().processing().rules();
     }
 
-    public ProcessingTax getProcessingTax(RecipeType<?> type) {
-        Economy current = economy;
-        return current == null ? EconomyBuilder.captureProcessingSettings(Map.of()).tax(type)
-                : current.inputs().processing().tax(type);
-    }
-
     public void calculateEconomy(MinecraftServer server) {
         EconomyInputs inputs = EconomyBuilder.prepare(server);
         EconomyResult baseline = BaselineValuationCalculator.calculate(inputs, true);
-        EconomyResult manufacturing = ManufacturingCostCalculator.calculate(inputs, true);
+        ManufacturingCosts manufacturing = ManufacturingCostCalculator.calculatePerTier(inputs, true);
         EconomyBuilder.logResult(inputs, baseline);
         // Publish the complete inputs and result together; failed or isolated calculations cannot alter live values.
         economy = new Economy(inputs, baseline, manufacturing);

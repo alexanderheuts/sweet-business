@@ -23,7 +23,8 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
                             Map<Item, CropEvaluation> crops, Map<Item, ItemValuation> naturalCropAnchors,
                             Map<Item, TreeEvaluation> trees, Map<Item, TreeValue> naturalTreeAnchors,
                             TreeValuator.Settings treeSettings,
-                            Map<Item, DropAnchor> mobAnchors, Map<EntityType<?>, EntityTier> entityTiers,
+                            Map<Item, DropAnchor> mobAnchors, Map<Item, List<DropAnchor>> mobAnchorSources,
+                            Map<EntityType<?>, EntityTier> entityTiers,
                             Map<EntityType<?>, String> unidentifiedEntities,
                             Map<EntityType<?>, Map<Item, Double>> entityDrops,
                             List<RecipeInput> recipes, ProcessingSettings processing) {
@@ -36,6 +37,9 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
         trees = Map.copyOf(trees);
         naturalTreeAnchors = Map.copyOf(naturalTreeAnchors);
         mobAnchors = Map.copyOf(mobAnchors);
+        Map<Item, List<DropAnchor>> sources = new HashMap<>();
+        mobAnchorSources.forEach((item, candidates) -> sources.put(item, List.copyOf(candidates)));
+        mobAnchorSources = Map.copyOf(sources);
         entityTiers = Map.copyOf(entityTiers);
         unidentifiedEntities = Map.copyOf(unidentifiedEntities);
         Map<EntityType<?>, Map<Item, Double>> drops = new HashMap<>();

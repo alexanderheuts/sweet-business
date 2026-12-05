@@ -7,15 +7,18 @@ import com.holysweet.sweetbusiness.valuation.EconomyInputs.IngredientInput;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorSource;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.SourceStep;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.IngredientUse;
+import com.holysweet.sweetbusiness.valuation.EconomyResult.ProductionPath;
 import com.holysweet.sweetbusiness.valuation.renewable.CropValuator;
 import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator;
 import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator.TreeValue;
+import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -31,6 +34,9 @@ final class ProductionValuationCalculator {
 
     private final EconomyInputs inputs;
     private final boolean shortestPath;
+    private final int maximumTier;
+    @Nullable
+    private final EconomyResult inherited;
     private final Map<Item, ItemValuation> itemValues = new HashMap<>();
     private Map<Item, ItemValuation> ingredientValues = itemValues;
     private final Map<Item, AnchorSource> anchorSources = new HashMap<>();
@@ -38,19 +44,32 @@ final class ProductionValuationCalculator {
     private final Map<Item, ItemValuation> diagnosticCosts = new HashMap<>();
     private Set<Item> fixedAnchors = Set.of();
     private int baselineDepth = Integer.MAX_VALUE;
+    private boolean includeConfiguredAnchors;
 
-    private ProductionValuationCalculator(EconomyInputs inputs, boolean shortestPath) {
+    private ProductionValuationCalculator(EconomyInputs inputs, boolean shortestPath, int maximumTier,
+                                         @Nullable EconomyResult inherited) {
         this.inputs = inputs;
         this.shortestPath = shortestPath;
+        this.maximumTier = maximumTier;
+        this.inherited = inherited;
     }
 
-    static EconomyResult calculate(EconomyInputs inputs, boolean includeConfiguredAnchors, boolean shortestPath) {
-        return new ProductionValuationCalculator(inputs, shortestPath).calculate(includeConfiguredAnchors);
+    static EconomyResult calculateBaseline(EconomyInputs inputs, boolean includeConfiguredAnchors) {
+        return new ProductionValuationCalculator(inputs, true, Constants.MAX_CONTRACT_TIER, null)
+                .calculate(includeConfiguredAnchors);
+    }
+
+    static EconomyResult calculateManufacturing(EconomyInputs inputs, boolean includeConfiguredAnchors,
+                                                int maximumTier, @Nullable EconomyResult inherited) {
+        ManufacturingCosts.validateTier(maximumTier);
+        return new ProductionValuationCalculator(inputs, false, maximumTier, inherited).calculate(includeConfiguredAnchors);
     }
 
     private EconomyResult calculate(boolean includeConfiguredAnchors) {
+        this.includeConfiguredAnchors = includeConfiguredAnchors;
         if (includeConfiguredAnchors) {
             inputs.configuredAnchors().forEach((item, anchor) -> {
+                if (!withinTier(anchor.value().techLevel())) return;
                 itemValues.put(item, anchor.value());
                 anchorSources.put(item, anchor.source());
             });
@@ -58,12 +77,25 @@ final class ProductionValuationCalculator {
         Set<Item> worldgenAnchors = seedBlockAnchors();
         mergeRenewableValues(inputs.naturalCropAnchors(), worldgenAnchors);
         recordNaturalCropSources(inputs.crops());
-        worldgenAnchors.addAll(inputs.naturalCropAnchors().keySet());
+        inputs.naturalCropAnchors().forEach((item, value) -> {
+            if (withinTier(value.techLevel())) worldgenAnchors.add(item);
+        });
         mergeTreeValues(inputs.naturalTreeAnchors(), worldgenAnchors);
-        inputs.naturalTreeAnchors().forEach((item, anchor) -> anchorSources.putIfAbsent(item,
-                new AnchorSource("tree", BuiltInRegistries.ITEM.getKey(anchor.plantingItem()).toString())));
-        worldgenAnchors.addAll(inputs.naturalTreeAnchors().keySet());
+        inputs.naturalTreeAnchors().forEach((item, anchor) -> {
+            if (!withinTier(anchor.valuation().techLevel())) return;
+            anchorSources.putIfAbsent(item,
+                    new AnchorSource("tree", BuiltInRegistries.ITEM.getKey(anchor.plantingItem()).toString()));
+            worldgenAnchors.add(item);
+        });
         seedMobAnchors(worldgenAnchors);
+        if (!shortestPath && includeConfiguredAnchors) {
+            inputs.configuredAnchors().forEach((item, anchor) -> {
+                if (!withinTier(anchor.value().techLevel())) {
+                    itemValues.remove(item);
+                    anchorSources.remove(item);
+                }
+            });
+        }
         if (shortestPath) {
             fixedAnchors = Set.copyOf(itemValues.keySet());
             itemValues.forEach((item, value) -> {
@@ -74,17 +106,50 @@ final class ProductionValuationCalculator {
         }
         anchorSources.forEach((item, source) -> sourceSteps.put(item,
                 new SourceStep(source.type(), source.detail(), 1, 0, List.of())));
-        Set<Item> renewableAnchors = new HashSet<>(inputs.naturalCropAnchors().keySet());
-        renewableAnchors.addAll(inputs.naturalTreeAnchors().keySet());
+        inheritLowerTier();
+        Set<Item> renewableAnchors = new HashSet<>();
+        inputs.naturalCropAnchors().forEach((item, value) -> {
+            if (withinTier(value.techLevel())) renewableAnchors.add(item);
+        });
+        inputs.naturalTreeAnchors().forEach((item, anchor) -> {
+            if (withinTier(anchor.valuation().techLevel())) renewableAnchors.add(item);
+        });
         int iterations = runManufacturingCostLoop(inputs.crops(), renewableAnchors, worldgenAnchors);
         int unresolved = (int) inputs.recipes().stream()
                 .filter(recipe -> !itemValues.getOrDefault(recipe.output(), ItemValuation.UNKNOWN).isKnown()).count();
         return new EconomyResult(itemValues, anchorSources, sourceSteps, iterations, unresolved);
     }
 
+    private boolean withinTier(int tier) {
+        return shortestPath || tier >= Constants.MIN_CONTRACT_TIER && tier <= maximumTier;
+    }
+
+    private void inheritLowerTier() {
+        if (inherited == null) return;
+        inherited.itemValues().forEach((item, lower) -> {
+            ItemValuation current = itemValues.get(item);
+            if (current != null && current.isConfigOverride() && !lower.isConfigOverride()) return;
+            if (current != null && !lower.isConfigOverride() && current.value() < lower.value()) return;
+            ItemValuation carried = lower;
+            if (current != null && current.isConfigOverride()
+                    && current.calculatedCost() > 0
+                    && (lower.calculatedCost() <= 0 || current.calculatedCost() < lower.calculatedCost())) {
+                carried = lower.withCalculatedCost(current.calculatedCost());
+            }
+            itemValues.put(item, carried);
+            anchorSources.remove(item);
+            sourceSteps.remove(item);
+            var source = inherited.anchorSources().get(item);
+            if (source != null) anchorSources.put(item, source);
+            var step = inherited.sourceSteps().get(item);
+            if (step != null) sourceSteps.put(item, step);
+        });
+    }
+
     private Set<Item> seedBlockAnchors() {
         Set<Item> worldgenAnchors = new HashSet<>();
         for (var block : inputs.blocks()) {
+            if (!withinTier(block.techLevel())) continue;
             Item blockItem = block.item();
             if (blockItem != Items.AIR) {
                 worldgenAnchors.add(blockItem);
@@ -94,6 +159,9 @@ final class ProductionValuationCalculator {
                     anchorSources.put(blockItem, block.source());
                 } else if (existing.isConfigOverride()) {
                     itemValues.put(blockItem, existing.withCalculatedCost(block.value()));
+                } else if (!shortestPath && block.value() < existing.value()) {
+                    itemValues.put(blockItem, new ItemValuation(block.value(), 0, block.techLevel(), false));
+                    anchorSources.put(blockItem, block.source());
                 }
             }
             for (var drop : block.drops().entrySet()) {
@@ -106,6 +174,9 @@ final class ProductionValuationCalculator {
                     anchorSources.put(item, new AnchorSource("block_drop", block.lootTableId().toString()));
                 } else if (existing.isConfigOverride()) {
                     itemValues.put(item, existing.withCalculatedCost(value));
+                } else if (!shortestPath && value < existing.value()) {
+                    itemValues.put(item, new ItemValuation(value, 0, block.techLevel(), false));
+                    anchorSources.put(item, new AnchorSource("block_drop", block.lootTableId().toString()));
                 }
             }
         }
@@ -113,9 +184,11 @@ final class ProductionValuationCalculator {
     }
 
     private void seedMobAnchors(Set<Item> worldgenAnchors) {
-        var anchors = inputs.mobAnchors();
+        var anchors = shortestPath ? inputs.mobAnchors()
+                : EntityDropEvaluator.anchorsAtTier(inputs.mobAnchorSources(), maximumTier);
         anchors.forEach((item, anchor) -> {
             ItemValuation candidate = anchor.valuation();
+            if (!withinTier(candidate.techLevel())) return;
             ItemValuation existing = itemValues.get(item);
             if (existing == null) {
                 itemValues.put(item, candidate);
@@ -138,11 +211,11 @@ final class ProductionValuationCalculator {
         });
     }
 
-    private boolean mergeRenewableValues(Map<Item, ItemValuation> candidates, Set<Item> anchors) {
-        boolean changed = false;
+    private void mergeRenewableValues(Map<Item, ItemValuation> candidates, Set<Item> anchors) {
         for (var entry : candidates.entrySet()) {
             Item item = entry.getKey();
             ItemValuation candidate = entry.getValue();
+            if (!withinTier(candidate.techLevel())) continue;
             ItemValuation existing = itemValues.get(item);
             ItemValuation merged = existing;
             if (existing == null) {
@@ -162,23 +235,21 @@ final class ProductionValuationCalculator {
             merged = merged.withBulkFarmable(true);
             if (!merged.equals(existing)) {
                 itemValues.put(item, merged);
-                changed = true;
             }
         }
-        return changed;
     }
 
-    private boolean mergeTreeValues(Map<Item, TreeValue> candidates, Set<Item> anchors) {
+    private void mergeTreeValues(Map<Item, TreeValue> candidates, Set<Item> anchors) {
         Map<Item, ItemValuation> values = new HashMap<>();
         candidates.forEach((item, candidate) -> values.put(item, candidate.valuation()));
-        return mergeRenewableValues(values, anchors);
+        mergeRenewableValues(values, anchors);
     }
 
     private void recordNaturalCropSources(Map<Item, CropEvaluation> crops) {
         crops.entrySet().stream()
                 .sorted(java.util.Comparator.comparing(entry -> BuiltInRegistries.ITEM.getKey(entry.getKey()).toString()))
                 .forEach(entry -> {
-                    if (!entry.getValue().hasWorldgenSource()) return;
+                    if (!entry.getValue().hasWorldgenSource() || !withinTier(entry.getValue().techTier())) return;
                     AnchorSource source = new AnchorSource("crop", BuiltInRegistries.ITEM.getKey(entry.getKey()).toString());
                     anchorSources.putIfAbsent(entry.getKey(), source);
                     entry.getValue().harvestItems().forEach(item -> anchorSources.putIfAbsent(item, source));
@@ -195,12 +266,14 @@ final class ProductionValuationCalculator {
         inputs.recipes().stream().filter(this::isTreeSeedRecipe).forEach(recipe -> seedRecipes.add(recipe.id()));
         boolean changed = true;
         int iteration = 0;
+        List<RecipeInput> recipes = inputs.recipes().stream()
+                .filter(recipe -> withinTier(inputs.processing().properties(recipe.type()).techTier()))
+                .sorted(Comparator.comparing(recipe -> recipe.id().toString())).toList();
         while (changed && iteration < Constants.ENGINE_MAX_ITERATIONS) {
-            changed = mergeRenewableValues(CropValuator.valueHarvests(crops, itemValues), worldgenAnchors);
-            changed |= mergeTreeValues(TreeValuator.valueHarvests(inputs.trees(), inputs.treeSettings(), itemValues), worldgenAnchors);
+            changed = updateManufacturingHarvests(worldgenAnchors);
             iteration++;
 
-            for (RecipeInput recipe : inputs.recipes()) {
+            for (RecipeInput recipe : recipes) {
                 // Seed multiplication must not repeatedly discount an already valued growing cycle.
                 if (seedRecipes.contains(recipe.id())) {
                     Item result = recipe.output();
@@ -249,6 +322,11 @@ final class ProductionValuationCalculator {
 
         // 1. Resolve processing properties
         var typeProps = inputs.processing().properties(type);
+        if (!withinTier(typeProps.techTier())) return false;
+        // A configured item's explicit tier and hard price remain authoritative.
+        var configured = inputs.configuredAnchors().get(resultItem);
+        if (!shortestPath && includeConfiguredAnchors && configured != null
+                && !withinTier(configured.value().techLevel())) return false;
 
         float totalValue = 0.0f;
         int maxIngredientDepth = 0;
@@ -291,16 +369,10 @@ final class ProductionValuationCalculator {
 
         if (!shortestPath && bulkRenewableItems.contains(resultItem)) isRecipeBulkFarmable = true;
         float finalValue = (float) inputs.processing().tax(type).calculateUnitValue(totalValue, recipe.outputCount());
-        if (shortestPath && (!Float.isFinite(finalValue) || finalValue <= 0)) return false;
+        if (!Float.isFinite(finalValue) || finalValue <= 0) return false;
         int newDepth = maxIngredientDepth + 1;
 
         ItemValuation existingValuation = itemValues.get(resultItem);
-        boolean shouldUpdateActive = false;
-        boolean shouldUpdateShadow = false;
-
-        // Float math epsilon to prevent infinite depth flip-flopping in loops
-        float epsilon = 0.00001f;
-
         ItemValuation candidate = new ItemValuation(finalValue, newDepth, recipeTechLevel, isRecipeBulkFarmable);
         if (shortestPath) {
             if (existingValuation != null && existingValuation.isConfigOverride()) {
@@ -324,34 +396,8 @@ final class ProductionValuationCalculator {
             return false;
         }
 
-        if (existingValuation == null) {
-            shouldUpdateActive = true;
-        } else {
-            if (existingValuation.isConfigOverride()) {
-                // Update shadow math if it's uninitialized, or we found a strictly cheaper recipe path
-                if (existingValuation.calculatedCost() == 0.0f || finalValue < existingValuation.calculatedCost() - epsilon) {
-                    shouldUpdateShadow = true;
-                }
-            } else if (finalValue < existingValuation.value() - epsilon) {
-                shouldUpdateActive = true;
-            } else if (!existingValuation.isBulkFarmable() && isRecipeBulkFarmable) {
-                // Override: The cost might be identical or slightly higher, but this new path is fully automated
-                shouldUpdateActive = true;
-            }
-        }
-
-        if (shouldUpdateShadow) {
-            itemValues.put(resultItem, existingValuation.withCalculatedCost(finalValue));
-            return true; // Return true so subsequent recipes using the shadow value also update
-        } else if (shouldUpdateActive) {
-            itemValues.put(resultItem, new ItemValuation(finalValue, newDepth, recipeTechLevel, isRecipeBulkFarmable));
-            anchorSources.remove(resultItem);
-            sourceSteps.put(resultItem, new SourceStep("recipe", recipe.id().toString(), recipe.outputCount(),
-                    inputs.processing().tax(type).totalPercentage(), selectedIngredients));
-            return true;
-        }
-
-        return false;
+        return updateManufacturingCost(resultItem, candidate, new SourceStep("recipe", recipe.id().toString(),
+                recipe.outputCount(), inputs.processing().tax(type).totalPercentage(), selectedIngredients));
     }
 
     private ItemValuation findCheapestIngredientCost(IngredientInput ingredient, List<IngredientUse> selectedIngredients,
@@ -363,61 +409,103 @@ final class ProductionValuationCalculator {
         boolean resolved = false;
         Item selectedItem = null;
         Item selectedRemainder = null;
-        var alternatives = shortestPath ? ingredient.alternatives().stream()
-                .sorted(Comparator.comparing(option -> BuiltInRegistries.ITEM.getKey(option.item()).toString())).toList()
-                : ingredient.alternatives();
+        ProductionPath selectedPath = null;
+        var alternatives = ingredient.alternatives().stream()
+                .sorted(Comparator.comparing(option -> BuiltInRegistries.ITEM.getKey(option.item()).toString())).toList();
 
         for (var option : alternatives) {
             Item item = option.item();
             ItemValuation valuation = ingredientValues.get(item);
 
-            if (valuation != null && (!shortestPath || valuation.isKnown()
+            if (valuation != null && withinTier(valuation.techLevel()) && (!shortestPath || valuation.isKnown()
                     && Float.isFinite(valuation.value()) && valuation.value() > 0.00001f
                     && valuation.depth() <= depthLimit && valuation.depth() < baselineDepth)) {
                 float currentCost = valuation.value();
+                int currentTechLevel = valuation.techLevel();
 
                 // Remainders were captured from the ingredient stacks when the inputs were prepared.
                 if (option.remainder() != null) {
                     Item remainderItem = option.remainder();
                     ItemValuation remainderValuation = ingredientValues.get(remainderItem);
 
-                    if (remainderValuation != null) {
+                    if (remainderValuation != null && withinTier(remainderValuation.techLevel())) {
                         currentCost = Math.max(0.01f, currentCost - remainderValuation.value());
+                        if (!shortestPath) currentTechLevel = Math.max(currentTechLevel, remainderValuation.techLevel());
                     }
                 }
 
-                boolean shouldUpdate = false;
-
-                if (!resolved) {
-                    shouldUpdate = true;
-                } else if (shortestPath) {
-                    shouldUpdate = currentCost < cheapestValue;
-                } else if (currentCost < cheapestValue) {
-                    shouldUpdate = true;
-                } else if (!bestIsBulkFarmable && valuation.isBulkFarmable()) {
-                    // Override: The cost might be slightly higher, but this variant is fully automated
-                    shouldUpdate = true;
-                }
-
-                if (shouldUpdate) {
+                if (!resolved || currentCost < cheapestValue) {
                     cheapestValue = currentCost;
                     bestDepth = valuation.depth();
-                    bestTechLevel = valuation.techLevel();
+                    bestTechLevel = currentTechLevel;
                     bestIsBulkFarmable = valuation.isBulkFarmable();
                     resolved = true;
                     selectedItem = item;
                     selectedRemainder = option.remainder();
+                    var step = sourceSteps.get(item);
+                    selectedPath = shortestPath || step == null ? null : new ProductionPath(valuation, step);
                 }
             }
         }
 
-        if (resolved) selectedIngredients.add(new IngredientUse(selectedItem, selectedRemainder, cheapestValue));
+        if (resolved) selectedIngredients.add(new IngredientUse(selectedItem, selectedRemainder, cheapestValue, selectedPath));
         return resolved ? new ItemValuation(cheapestValue, bestDepth, bestTechLevel, bestIsBulkFarmable) : null;
     }
 
     private static boolean prefersBaseline(ItemValuation candidate, ItemValuation existing) {
         return candidate.depth() < existing.depth()
                 || candidate.depth() == existing.depth() && candidate.value() < existing.value();
+    }
+
+    private boolean updateManufacturingCost(Item item, ItemValuation candidate, SourceStep step) {
+        if (!withinTier(candidate.techLevel()) || !Float.isFinite(candidate.value()) || candidate.value() <= 0) return false;
+        var configured = inputs.configuredAnchors().get(item);
+        if (includeConfiguredAnchors && configured != null && !withinTier(configured.value().techLevel())) return false;
+        ItemValuation existing = itemValues.get(item);
+        if (existing != null && existing.isConfigOverride()) {
+            if (existing.calculatedCost() > 0 && candidate.value() >= existing.calculatedCost()) return false;
+            itemValues.put(item, existing.withCalculatedCost(candidate.value()));
+            return true;
+        }
+        // An equal-cost route keeps the inherited path, including its original depth and source.
+        if (existing != null && candidate.value() >= existing.value()) return false;
+        itemValues.put(item, candidate);
+        anchorSources.remove(item);
+        sourceSteps.put(item, step);
+        return true;
+    }
+
+    private boolean updateManufacturingHarvests(Set<Item> anchors) {
+        boolean changed = false;
+        for (Item seed : inputs.crops().keySet().stream().sorted(Comparator.comparing(BuiltInRegistries.ITEM::getKey)).toList()) {
+            var candidates = CropValuator.valueHarvests(Map.of(seed, inputs.crops().get(seed)), itemValues);
+            changed |= mergeManufacturingHarvests(seed, "crop", candidates, anchors);
+        }
+        for (Item seed : inputs.trees().keySet().stream().sorted(Comparator.comparing(BuiltInRegistries.ITEM::getKey)).toList()) {
+            var candidates = TreeValuator.valueHarvests(Map.of(seed, inputs.trees().get(seed)), inputs.treeSettings(), itemValues);
+            Map<Item, ItemValuation> values = new HashMap<>();
+            candidates.forEach((item, value) -> values.put(item, value.valuation()));
+            changed |= mergeManufacturingHarvests(seed, "tree", values, anchors);
+        }
+        return changed;
+    }
+
+    private boolean mergeManufacturingHarvests(Item seed, String source, Map<Item, ItemValuation> candidates, Set<Item> anchors) {
+        ItemValuation seedValue = itemValues.get(seed);
+        SourceStep seedStep = sourceSteps.get(seed);
+        if (seedValue == null || seedStep == null || !withinTier(seedValue.techLevel())) return false;
+        ProductionPath seedPath = new ProductionPath(seedValue, seedStep);
+        SourceStep step = new SourceStep(source, BuiltInRegistries.ITEM.getKey(seed).toString(), 1, 0,
+                List.of(new IngredientUse(seed, null, seedValue.value(), seedPath)));
+        boolean changed = false;
+        for (var entry : candidates.entrySet()) {
+            Item item = entry.getKey();
+            if (item == seed) continue;
+            ItemValuation existing = itemValues.get(item);
+            if (anchors.contains(item) && existing != null && !existing.isConfigOverride()) continue;
+            changed |= updateManufacturingCost(item, entry.getValue(), step);
+        }
+        return changed;
     }
 
     private static boolean sameBaselineRank(ItemValuation first, ItemValuation second) {

@@ -4,6 +4,7 @@ import com.holysweet.sweetbusiness.export.ExportData;
 import com.holysweet.sweetbusiness.export.ExportReport;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
+import com.holysweet.sweetbusiness.util.Constants;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 
@@ -26,23 +27,34 @@ public final class ValuationReport implements ExportReport {
             var baseline = economy.baseline();
             var manufacturing = economy.manufacturing();
             var items = new HashSet<>(baseline.itemValues().keySet());
-            items.addAll(manufacturing.itemValues().keySet());
+            manufacturing.tiers().values().forEach(result -> items.addAll(result.itemValues().keySet()));
             List<List<?>> rows = new ArrayList<>();
             items.stream().sorted(Comparator.comparing(BuiltInRegistries.ITEM::getKey)).forEach(item -> {
                 ItemValuation value = baseline.getValuation(item);
-                ItemValuation cost = manufacturing.getValuation(item);
                 var step = baseline.sourceSteps().get(item);
-                rows.add(List.of(BuiltInRegistries.ITEM.getKey(item).toString(),
+                List<Object> row = new ArrayList<>(List.of(BuiltInRegistries.ITEM.getKey(item).toString(),
                         value.isKnown() ? value.value() : "", value.isKnown() ? value.calculatedCost() : "",
                         value.isKnown() ? value.depth() : "", value.isKnown() ? value.techLevel() : "",
                         value.isKnown() ? value.isBulkFarmable() : "", value.isConfigOverride(),
-                        step == null ? "" : step.source(), step == null ? "" : step.detail(),
-                        cost.isKnown() ? cost.value() : "", cost.isKnown() ? cost.calculatedCost() : "",
-                        cost.isKnown() ? cost.depth() : ""));
+                        step == null ? "" : step.source(), step == null ? "" : step.detail()));
+                for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
+                    var result = manufacturing.atTier(tier);
+                    ItemValuation cost = result.getValuation(item);
+                    var source = result.sourceSteps().get(item);
+                    row.addAll(List.of(cost.isKnown() ? cost.value() : "", cost.isKnown() ? cost.calculatedCost() : "",
+                            cost.isKnown() ? cost.depth() : "", cost.isKnown() ? cost.techLevel() : "",
+                            source == null ? "" : source.source(), source == null ? "" : source.detail()));
+                }
+                rows.add(row);
             });
-            return new ExportData(List.of("item_id", "baseline_value", "baseline_calculated_cost", "baseline_depth",
-                    "tier", "bulk_farmable", "config_override", "source", "source_detail",
-                    "manufacturing_cost", "manufacturing_calculated_cost", "manufacturing_depth"), rows);
+            List<String> columns = new ArrayList<>(List.of("item_id", "baseline_value", "baseline_calculated_cost", "baseline_depth",
+                    "tier", "bulk_farmable", "config_override", "source", "source_detail"));
+            for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
+                String prefix = "manufacturing_t" + tier + "_";
+                columns.addAll(List.of(prefix + "cost", prefix + "calculated_cost", prefix + "depth",
+                        prefix + "route_tier", prefix + "source", prefix + "source_detail"));
+            }
+            return new ExportData(columns, rows);
         });
     }
 }
