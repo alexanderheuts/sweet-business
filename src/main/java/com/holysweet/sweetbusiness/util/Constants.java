@@ -31,6 +31,8 @@ public final class Constants {
 
     // Comparison tolerance only; smaller positive item values remain usable.
     public static final double VALUE_EPSILON = 0.00001;
+    public static final double DEFAULT_RENEWABLE_FLUID_BASELINE = 0.002;
+    public static final double DEFAULT_NON_RENEWABLE_FLUID_BASELINE = 0.02;
 
     // Default fallback values for un-calculatable states
     public static final double UNKNOWN_VALUE = -1.0;

@@ -9,6 +9,7 @@ import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator.TreeValue;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorSource;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator.DropAnchor;
 import com.holysweet.sweetbusiness.valuation.recipe.ProcessingTax;
+import com.holysweet.sweetbusiness.valuation.fluid.FluidInputs;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
@@ -27,7 +28,7 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
                             Map<EntityType<?>, EntityTier> entityTiers,
                             Map<EntityType<?>, String> unidentifiedEntities,
                             Map<EntityType<?>, Map<Item, Double>> entityDrops,
-                            List<RecipeInput> recipes, ProcessingSettings processing) {
+                            List<RecipeInput> recipes, ProcessingSettings processing, FluidInputs fluids) {
 
     public EconomyInputs {
         configuredAnchors = Map.copyOf(configuredAnchors);

@@ -23,6 +23,7 @@ public class ValueCommand {
 
     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandBuildContext buildContext) {
         return Commands.literal("value")
+                .then(FluidCommand.register(false))
                 .then(Commands.argument("item", ItemArgument.item(buildContext))
                         .executes(ValueCommand::execute)
                         .then(Commands.literal("manufacturing")

@@ -2,6 +2,12 @@ package com.holysweet.sweetbusiness.valuation;
 
 import com.holysweet.sweetbusiness.config.ServerConfig;
 import com.holysweet.sweetbusiness.config.ValuationConfig;
+import com.holysweet.sweetbusiness.config.TierConfig;
+import com.holysweet.sweetbusiness.discovery.fluid.FluidDiscoverer;
+import com.holysweet.sweetbusiness.valuation.fluid.FluidInputs;
+import com.holysweet.sweetbusiness.valuation.recipe.ProcessingTax;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 import com.holysweet.sweetbusiness.discovery.block.BlockDropDiscoverer;
 import com.holysweet.sweetbusiness.discovery.block.GrassDropDiscoverer;
 import com.holysweet.sweetbusiness.discovery.entity.EntityDiscoverer;
@@ -76,6 +82,13 @@ public final class EconomyBuilder {
         var placements = BlockPlacementDiscoverer.discoverBlocks(server.registryAccess(), worldgen);
         var terrain = GeneratorTerrainDiscoverer.discoverTerrain(server.registryAccess(), worldgenLevels);
         var structures = StructureBlockDiscoverer.discoverBlocks(server, worldgenLevels);
+        var fluidDiscovery = FluidDiscoverer.discover(worldgenLevels, terrain, placements, structures);
+        int fillingTier = TierConfig.BUCKET_FILLING_TIER.get();
+        boolean manualFilling = "manual".equals(TierConfig.BUCKET_FILLING_TYPE.get());
+        var fluidInputs = new FluidInputs(fluidDiscovery, collectFluidOverrides(),
+                ValuationConfig.RENEWABLE_FLUID_BASELINE.get(), ValuationConfig.NON_RENEWABLE_FLUID_BASELINE.get(),
+                fillingTier, manualFilling, new ProcessingTax(processing.baseBonus(),
+                processing.tierBonuses().get(fillingTier), manualFilling ? processing.manualBonus() : 0));
         Set<Block> generatedBlocks = new HashSet<>(terrain.sources().keySet());
         generatedBlocks.addAll(placements.sources().keySet());
         generatedBlocks.addAll(structures.sources().keySet());
@@ -112,7 +125,22 @@ public final class EconomyBuilder {
         var treeAnchors = TreeValuator.valueNaturalTrees(trees, treeSettings);
         return new EconomyInputs(configuredAnchors, blocks, crops, cropAnchors, trees, treeAnchors, treeSettings,
                 mobDrops.anchors(), mobDrops.sources(), entityTiers,
-                entityDiscovery.failures(), entityLoot.expectedDrops(), recipes, processing);
+                entityDiscovery.failures(), entityLoot.expectedDrops(), recipes, processing, fluidInputs);
+    }
+
+    private static Map<Fluid, ConfiguredAnchor> collectFluidOverrides() {
+        Map<Fluid, ConfiguredAnchor> overrides = new HashMap<>();
+        for (String entry : ValuationConfig.BASE_FLUIDS.get()) {
+            String[] parts = entry.split("=");
+            ResourceLocation id = ResourceLocation.parse(parts[0]);
+            if (!BuiltInRegistries.FLUID.containsKey(id) || BuiltInRegistries.FLUID.get(id) == Fluids.EMPTY) continue;
+            Fluid fluid = FluidDiscoverer.sourceFluid(BuiltInRegistries.FLUID.get(id));
+            String[] settings = parts[1].split(";");
+            int tier = settings.length == 2 ? Integer.parseInt(settings[1]) : Constants.BASE_TECH_LEVEL;
+            overrides.put(fluid, new ConfiguredAnchor(ItemValuation.createOverride(Double.parseDouble(settings[0]), tier),
+                    new AnchorSource("config", id.toString())));
+        }
+        return Map.copyOf(overrides);
     }
 
     private static List<ServerLevel> selectWorldgenLevels(MinecraftServer server) {

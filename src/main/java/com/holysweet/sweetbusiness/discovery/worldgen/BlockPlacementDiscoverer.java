@@ -5,6 +5,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+import net.minecraft.world.level.levelgen.feature.LakeFeature;
+import net.minecraft.world.level.levelgen.feature.configurations.SpringConfiguration;
 import net.minecraft.world.level.levelgen.feature.configurations.BlockPileConfiguration;
 import net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration;
 import net.minecraft.world.level.levelgen.feature.configurations.RandomBooleanFeatureConfiguration;
@@ -87,6 +89,7 @@ public final class BlockPlacementDiscoverer {
             }
         }
 
+        @SuppressWarnings("deprecation") // Vanilla still registers lakes using the deprecated LakeFeature configuration.
         private void discoverConfiguration(ConfiguredFeature<?, ?> configured) {
             var config = configured.config();
             // Patches and selectors lead to child features; leaf configurations describe the blocks placed.
@@ -115,6 +118,11 @@ public final class BlockPlacementDiscoverer {
                     discover(selector.featureFalse.value());
                 }
                 case SimpleBlockConfiguration(var toPlace) -> discoverProvider(toPlace, configured);
+                case LakeFeature.Configuration lake -> {
+                    discoverProvider(lake.fluid(), configured);
+                    discoverProvider(lake.barrier(), configured);
+                }
+                case SpringConfiguration spring -> addSource(spring.state.createLegacyBlock().getBlock(), configured);
                 case BlockPileConfiguration pile -> discoverProvider(pile.stateProvider, configured);
                 case OreConfiguration ore -> {
                     if (ore.size > 0) ore.targetStates.forEach(target -> addSource(target.state.getBlock(), configured));

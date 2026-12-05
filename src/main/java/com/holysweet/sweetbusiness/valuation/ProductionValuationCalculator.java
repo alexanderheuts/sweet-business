@@ -13,6 +13,10 @@ import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator;
 import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator.TreeValue;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator;
 import com.holysweet.sweetbusiness.valuation.recipe.BaselineMobAnchorResolver;
+import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator;
+import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
+import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.fluids.FluidType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -47,6 +51,7 @@ final class ProductionValuationCalculator {
     private Set<Item> preservedBaselineItems = Set.of();
     private int baselineDepth = Integer.MAX_VALUE;
     private boolean includeConfiguredAnchors;
+    private Map<Fluid, FluidValue> fluidValues = Map.of();
 
     private ProductionValuationCalculator(EconomyInputs inputs, boolean shortestPath, int maximumTier,
                                          @Nullable EconomyResult inherited) {
@@ -69,6 +74,7 @@ final class ProductionValuationCalculator {
 
     private EconomyResult calculate(boolean includeConfiguredAnchors) {
         this.includeConfiguredAnchors = includeConfiguredAnchors;
+        fluidValues = FluidValuator.calculate(inputs.fluids(), includeConfiguredAnchors, maximumTier);
         if (includeConfiguredAnchors) {
             inputs.configuredAnchors().forEach((item, anchor) -> {
                 if (!withinTier(anchor.value().techLevel())) return;
@@ -120,7 +126,7 @@ final class ProductionValuationCalculator {
                 : runManufacturingCostLoop(inputs.crops(), renewableAnchors, worldgenAnchors);
         int unresolved = (int) inputs.recipes().stream()
                 .filter(recipe -> !itemValues.getOrDefault(recipe.output(), ItemValuation.UNKNOWN).isKnown()).count();
-        return new EconomyResult(itemValues, anchorSources, sourceSteps, iterations, unresolved);
+        return new EconomyResult(itemValues, anchorSources, sourceSteps, fluidValues, iterations, unresolved);
     }
 
     private boolean withinTier(int tier) {
@@ -272,6 +278,7 @@ final class ProductionValuationCalculator {
                 .sorted(Comparator.comparing(recipe -> recipe.id().toString())).toList();
         while (changed && iteration < Constants.ENGINE_MAX_ITERATIONS) {
             changed = updateManufacturingHarvests(worldgenAnchors);
+            changed |= updateBucketFilling();
             iteration++;
 
             for (RecipeInput recipe : recipes) {
@@ -295,7 +302,7 @@ final class ProductionValuationCalculator {
         preservedBaselineItems = Set.copyOf(itemValues.keySet());
         Set<Item> mobRoots = new HashSet<>();
         while (true) {
-            Set<Item> additions = BaselineMobAnchorResolver.select(inputs, itemValues);
+            Set<Item> additions = BaselineMobAnchorResolver.select(inputs, itemValues, fluidValues.keySet());
             if (additions.isEmpty()) {
                 // Structural reachability cannot guarantee a finite, usable price.
                 // Keep a valid acquisition fallback if numerical valuation still cannot resolve it.
@@ -338,6 +345,7 @@ final class ProductionValuationCalculator {
         for (baselineDepth = 1; baselineDepth <= maximumDepth; baselineDepth++) {
             ingredientValues = Map.copyOf(itemValues);
             boolean changed = updateBaselineHarvests();
+            changed |= updateBucketFilling();
             for (RecipeInput recipe : recipes) {
                 changed |= updateRecipeManufacturingCost(recipe, renewableAnchors, Set.of());
             }
@@ -392,7 +400,7 @@ final class ProductionValuationCalculator {
             ItemValuation cheapest = findCheapestIngredientCost(ingredient, selectedIngredients, ingredientDepthLimit);
 
             // Short-circuit abort on the first unpriced/missing ingredient
-            if (cheapest == null || !ValueMath.isUsable(cheapest.value())) {
+            if (cheapest == null) {
                 canResolve = false;
                 break;
             }
@@ -418,18 +426,23 @@ final class ProductionValuationCalculator {
 
         ItemValuation existingValuation = itemValues.get(resultItem);
         ItemValuation candidate = new ItemValuation(finalValue, newDepth, recipeTechLevel, isRecipeBulkFarmable);
+        SourceStep step = new SourceStep("recipe", recipe.id().toString(), recipe.outputCount(),
+                inputs.processing().tax(type).totalPercentage(), selectedIngredients);
+        return updateProductionValue(resultItem, candidate, step, existingValuation);
+    }
+
+    private boolean updateProductionValue(Item resultItem, ItemValuation candidate, SourceStep step,
+                                          ItemValuation existingValuation) {
         if (shortestPath) {
             if (existingValuation != null && existingValuation.isConfigOverride()) {
                 ItemValuation diagnostic = diagnosticCosts.get(resultItem);
                 if (diagnostic == null || prefersBaseline(candidate, diagnostic)) {
                     diagnosticCosts.put(resultItem, candidate);
-                    itemValues.put(resultItem, existingValuation.withCalculatedCost(finalValue));
+                    itemValues.put(resultItem, existingValuation.withCalculatedCost(candidate.value()));
                     return true;
                 }
                 return false;
             }
-            SourceStep step = new SourceStep("recipe", recipe.id().toString(), recipe.outputCount(),
-                    inputs.processing().tax(type).totalPercentage(), selectedIngredients);
             if (existingValuation == null || prefersBaseline(candidate, existingValuation)
                     || sameBaselineRank(candidate, existingValuation) && prefersStep(step, sourceSteps.get(resultItem))) {
                 itemValues.put(resultItem, candidate);
@@ -440,8 +453,40 @@ final class ProductionValuationCalculator {
             return false;
         }
 
-        return updateManufacturingCost(resultItem, candidate, new SourceStep("recipe", recipe.id().toString(),
-                recipe.outputCount(), inputs.processing().tax(type).totalPercentage(), selectedIngredients));
+        return updateManufacturingCost(resultItem, candidate, step);
+    }
+
+    private boolean updateBucketFilling() {
+        var settings = inputs.fluids();
+        if (!withinTier(settings.fillingTier())) return false;
+        ItemValuation bucket = ingredientValues.get(Items.BUCKET);
+        if (bucket == null || !ValueMath.isUsable(bucket.value()) || !withinTier(bucket.techLevel())
+                || shortestPath && bucket.depth() >= baselineDepth) return false;
+        boolean changed = false;
+        for (var entry : fluidValues.entrySet().stream()
+                .sorted(Comparator.comparing(entry -> BuiltInRegistries.FLUID.getKey(entry.getKey()))).toList()) {
+            Fluid fluid = entry.getKey();
+            var properties = settings.discovery().fluids().get(fluid);
+            if (properties == null || properties.bucket() == null) continue;
+            Item output = properties.bucket();
+            ItemValuation existing = itemValues.get(output);
+            if (shortestPath && (preservedBaselineItems.contains(output)
+                    || fixedAnchors.contains(output) && existing != null && !existing.isConfigOverride()
+                    || existing != null && !existing.isConfigOverride() && existing.depth() < baselineDepth)) continue;
+            ItemValuation fluidValue = entry.getValue().valuation();
+            double price = settings.fillingTax().calculateUnitValue(bucket.value() + fluidValue.value(), 1);
+            if (!ValueMath.isUsable(price)) continue;
+            int tier = Math.max(settings.fillingTier(), Math.max(bucket.techLevel(), fluidValue.techLevel()));
+            ItemValuation candidate = new ItemValuation(price, bucket.depth() + 1, tier,
+                    !settings.manualFilling() && bucket.isBulkFarmable() && fluidValue.isBulkFarmable());
+            SourceStep bucketStep = sourceSteps.get(Items.BUCKET);
+            ProductionPath path = shortestPath || bucketStep == null ? null : new ProductionPath(bucket, bucketStep);
+            SourceStep step = new SourceStep("bucket_filling", BuiltInRegistries.FLUID.getKey(fluid).toString(), 1,
+                    settings.fillingTax().totalPercentage(), List.of(new IngredientUse(Items.BUCKET, null, bucket.value(), path)),
+                    List.of(new EconomyResult.FluidUse(fluid, FluidType.BUCKET_VOLUME, fluidValue.value())));
+            changed |= updateProductionValue(output, candidate, step, existing);
+        }
+        return changed;
     }
 
     private ItemValuation findCheapestIngredientCost(IngredientInput ingredient, List<IngredientUse> selectedIngredients,
@@ -473,10 +518,12 @@ final class ProductionValuationCalculator {
 
                     if (remainderValuation != null && ValueMath.isUsable(remainderValuation.value())
                             && withinTier(remainderValuation.techLevel())) {
-                        currentCost = Math.max(0.01, currentCost - remainderValuation.value());
+                        currentCost -= remainderValuation.value();
                         if (!shortestPath) currentTechLevel = Math.max(currentTechLevel, remainderValuation.techLevel());
                     }
                 }
+
+                if (!Double.isFinite(currentCost) || currentCost < 0) continue;
 
                 if (!resolved || ValueMath.isCheaper(currentCost, cheapestValue)) {
                     cheapestValue = currentCost;

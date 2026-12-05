@@ -27,6 +27,7 @@ public class TraceCommand {
 
     public static ArgumentBuilder<CommandSourceStack, ?> register(CommandBuildContext buildContext) {
         return Commands.literal("trace")
+                .then(FluidCommand.register(true))
                 .then(Commands.argument("item", ItemArgument.item(buildContext))
                         .executes(context -> execute(context, false, Constants.MAX_CONTRACT_TIER))
                         .then(Commands.literal("manufacturing")
@@ -74,7 +75,7 @@ public class TraceCommand {
             send(context, String.format(Locale.ROOT, "%s  Hard config anchor | Diagnostic cost: %.5f",
                     indent, value.calculatedCost()));
         }
-        if (step.ingredients().isEmpty()) return;
+        if (step.ingredients().isEmpty() && step.fluids().isEmpty()) return;
         send(context, String.format(Locale.ROOT, "%s  Yield: %d | Processing markup: %.2f%%",
                 indent, step.outputCount(), step.markupPercentage()));
         Map<Item, Integer> counts = new LinkedHashMap<>();
@@ -83,7 +84,8 @@ public class TraceCommand {
             counts.merge(ingredient.item(), 1, Integer::sum);
             ingredients.putIfAbsent(ingredient.item(), ingredient);
         }
-        double inputCost = step.ingredients().stream().mapToDouble(EconomyResult.IngredientUse::cost).sum();
+        double inputCost = step.ingredients().stream().mapToDouble(EconomyResult.IngredientUse::cost).sum()
+                + step.fluids().stream().mapToDouble(EconomyResult.FluidUse::cost).sum();
         send(context, String.format(Locale.ROOT, "%s  Input cost after remainder credits: %.5f", indent, inputCost));
         step.ingredients().stream().filter(ingredient -> ingredient.remainder() != null).forEach(ingredient ->
                 send(context, indent + "  Returned item: " + BuiltInRegistries.ITEM.getKey(ingredient.remainder())));
@@ -94,6 +96,11 @@ public class TraceCommand {
             printStep(context, result, itemKey, path == null ? result.getValuation(itemKey) : path.valuation(),
                     path == null ? result.sourceSteps().get(itemKey) : path.step(), indent + "    ", expanded);
         });
+        for (var fluid : step.fluids()) {
+            send(context, String.format(Locale.ROOT, "%s  %d mB fluid | Contribution: %.5f",
+                    indent, fluid.amount(), fluid.cost()));
+            FluidCommand.printValue(context.getSource(), result, fluid.fluid(), "Fluid anchor", indent + "    ");
+        }
     }
 
     private static void send(CommandContext<CommandSourceStack> context, String message) {

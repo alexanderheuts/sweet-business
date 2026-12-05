@@ -12,6 +12,8 @@ public final class TierConfig {
     public static final ModConfigSpec.ConfigValue<String> GLOBAL_DEFAULT_TYPE;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> NAMESPACE_DEFAULTS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> RECIPE_TYPE_OVERRIDES;
+    public static final ModConfigSpec.IntValue BUCKET_FILLING_TIER;
+    public static final ModConfigSpec.ConfigValue<String> BUCKET_FILLING_TYPE;
 
     private TierConfig() {}
 
@@ -55,6 +57,12 @@ public final class TierConfig {
                         () -> "",
                         TierConfig::validateRecipeTypeRule);
 
+        builder.push("bucketFilling");
+        BUCKET_FILLING_TIER = builder.comment("Tier of filling a standard bucket; this is not a registered recipe type.")
+                .defineInRange("tier", 1, 1, 5);
+        BUCKET_FILLING_TYPE = builder.comment("Processing type: 'manual' or 'industrial'.")
+                .define("type", "manual", TierConfig::validateProcessingType);
+        builder.pop();
         builder.pop();
         SPEC = builder.build();
     }

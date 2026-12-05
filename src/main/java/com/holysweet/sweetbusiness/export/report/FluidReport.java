@@ -1,0 +1,60 @@
+package com.holysweet.sweetbusiness.export.report;
+
+import com.holysweet.sweetbusiness.evaluation.fluid.FluidEvaluator;
+import com.holysweet.sweetbusiness.export.ExportData;
+import com.holysweet.sweetbusiness.export.ExportReport;
+import com.holysweet.sweetbusiness.util.Constants;
+import com.holysweet.sweetbusiness.valuation.ValuationEngine;
+import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.MinecraftServer;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+
+public final class FluidReport implements ExportReport {
+
+    @Override
+    public String name() {
+        return "fluids";
+    }
+
+    @Override
+    public Optional<ExportData> snapshot(MinecraftServer server) {
+        return ValuationEngine.getInstance().getEconomy().map(economy -> {
+            List<String> columns = new ArrayList<>(List.of("fluid_id", "value_per_bucket", "calculated_value_per_bucket",
+                    "tier", "config_override", "source", "source_detail", "naturally_available",
+                    "supports_source_renewal", "bucket_item", "discovery_failures"));
+            for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
+                columns.add("manufacturing_t" + tier + "_value_per_bucket");
+            }
+            List<List<?>> rows = new ArrayList<>();
+            var discovery = economy.inputs().fluids().discovery();
+            discovery.fluids().entrySet().stream()
+                    .sorted(Comparator.comparing(entry -> BuiltInRegistries.FLUID.getKey(entry.getKey())))
+                    .forEach(entry -> {
+                        var fluid = entry.getKey();
+                        var properties = entry.getValue();
+                        FluidValue anchor = economy.baseline().fluidValues().get(fluid);
+                        List<Object> row = new ArrayList<>(List.of(BuiltInRegistries.FLUID.getKey(fluid).toString(),
+                                anchor == null ? "" : anchor.valuation().value(),
+                                anchor == null ? "" : anchor.valuation().calculatedCost(),
+                                anchor == null ? "" : anchor.valuation().techLevel(),
+                                anchor != null && anchor.valuation().isConfigOverride(),
+                                anchor == null ? "" : anchor.source().type(), anchor == null ? "" : anchor.source().detail(),
+                                !properties.sources().isEmpty(), properties.sources().isEmpty() ? ""
+                                        : FluidEvaluator.sourceRenewal(properties).name(),
+                                properties.bucket() == null ? "" : BuiltInRegistries.ITEM.getKey(properties.bucket()).toString(),
+                                String.join(";", discovery.failures().getOrDefault(fluid, java.util.Set.of()).stream().sorted().toList())));
+                        for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
+                            var value = economy.manufacturing().atTier(tier).fluidValues().get(fluid);
+                            row.add(value == null ? "" : value.valuation().value());
+                        }
+                        rows.add(row);
+                    });
+            return new ExportData(columns, rows);
+        });
+    }
+}

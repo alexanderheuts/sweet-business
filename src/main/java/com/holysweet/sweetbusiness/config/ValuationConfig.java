@@ -15,6 +15,9 @@ public final class ValuationConfig {
     public static final ModConfigSpec.DoubleValue CROP_BASELINE;
     public static final ModConfigSpec.DoubleValue SAPLING_BASELINE;
     public static final ModConfigSpec.DoubleValue TREE_WOOD_BASELINE;
+    public static final ModConfigSpec.DoubleValue RENEWABLE_FLUID_BASELINE;
+    public static final ModConfigSpec.DoubleValue NON_RENEWABLE_FLUID_BASELINE;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> BASE_FLUIDS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> BASE_ITEMS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> BASE_TAGS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> EXCLUDED_DIMENSIONS;
@@ -128,6 +131,22 @@ public final class ValuationConfig {
 
         builder.pop();
 
+        builder.comment("Fluid values are expressed per bucket (1 B = 1000 mB).")
+                .push("fluids");
+        RENEWABLE_FLUID_BASELINE = builder
+                .comment("Baseline for naturally discovered fluids supporting source renewal.")
+                .defineInRange("renewableBaseline", Constants.DEFAULT_RENEWABLE_FLUID_BASELINE, 0.000001, Double.MAX_VALUE);
+        NON_RENEWABLE_FLUID_BASELINE = builder
+                .comment("Baseline for naturally discovered fluids without source renewal.")
+                .defineInRange("nonRenewableBaseline", Constants.DEFAULT_NON_RENEWABLE_FLUID_BASELINE, 0.000001, Double.MAX_VALUE);
+        BASE_FLUIDS = builder
+                .comment("Hard fluid anchors, independent of natural availability. Values are per 1 B.",
+                        "Format: 'namespace:fluid_id=value;techLevel' (tier optional, defaults to 1).",
+                        "Use the source fluid ID; flowing variants refer to the same fluid.")
+                .defineListAllowEmpty("baseFluids", List.of(), () -> "minecraft:water=0.002;1",
+                        ValuationConfig::validateFluidAnchor);
+        builder.pop();
+
         builder.push("worldgen");
         EXCLUDED_DIMENSIONS = builder
                 .comment("Dimension IDs excluded from natural worldgen source discovery.",
@@ -173,6 +192,22 @@ public final class ValuationConfig {
         if (!(value instanceof String id)) return false;
         int separator = id.indexOf(':');
         return separator > 0 && separator < id.length() - 1 && ResourceLocation.tryParse(id) != null;
+    }
+
+    private static boolean validateFluidAnchor(Object value) {
+        if (!(value instanceof String entry)) return false;
+        String[] parts = entry.split("=", -1);
+        if (parts.length != 2 || !validateDimensionId(parts[0])) return false;
+        String[] settings = parts[1].split(";", -1);
+        if (settings.length < 1 || settings.length > 2) return false;
+        try {
+            double price = Double.parseDouble(settings[0]);
+            int tier = settings.length == 2 ? Integer.parseInt(settings[1]) : Constants.BASE_TECH_LEVEL;
+            return Double.isFinite(price) && price > 0
+                    && tier >= Constants.MIN_CONTRACT_TIER && tier <= Constants.MAX_CONTRACT_TIER;
+        } catch (NumberFormatException exception) {
+            return false;
+        }
     }
 
     private static boolean validateAnchorEntry(Object obj) {

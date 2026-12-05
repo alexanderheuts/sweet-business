@@ -7,6 +7,7 @@ import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator.DropAnch
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluid;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -22,7 +23,7 @@ public final class BaselineMobAnchorResolver {
 
     private BaselineMobAnchorResolver() {}
 
-    public static Set<Item> select(EconomyInputs inputs, Map<Item, ItemValuation> knownValues) {
+    public static Set<Item> select(EconomyInputs inputs, Map<Item, ItemValuation> knownValues, Set<Fluid> availableFluids) {
         List<Item> candidates = inputs.mobAnchors().entrySet().stream()
                 .filter(entry -> !knownValues.getOrDefault(entry.getKey(), ItemValuation.UNKNOWN).isKnown())
                 .filter(entry -> isAcquisitionValue(entry.getValue().valuation()))
@@ -32,7 +33,7 @@ public final class BaselineMobAnchorResolver {
                 .map(Map.Entry::getKey).toList();
         if (candidates.isEmpty()) return Set.of();
 
-        Reachability graph = new Reachability(inputs, knownValues);
+        Reachability graph = new Reachability(inputs, knownValues, availableFluids);
         Set<Item> roots = new HashSet<>(candidates);
         Set<Item> available = new HashSet<>();
         knownValues.forEach((item, value) -> {
@@ -55,7 +56,7 @@ public final class BaselineMobAnchorResolver {
         private final List<Integer> slotRecipes = new ArrayList<>();
         private final Map<Item, List<Integer>> slotsUsingItem = new HashMap<>();
 
-        private Reachability(EconomyInputs inputs, Map<Item, ItemValuation> knownValues) {
+        private Reachability(EconomyInputs inputs, Map<Item, ItemValuation> knownValues, Set<Fluid> availableFluids) {
             inputs.recipes().forEach(recipe -> {
                 if (recipe.outputCount() <= 0 || recipe.ingredients().isEmpty()) return;
                 List<Set<Item>> ingredients = recipe.ingredients().stream().map(ingredient -> {
@@ -75,6 +76,12 @@ public final class BaselineMobAnchorResolver {
             inputs.trees().forEach((seed, tree) -> {
                 if (!tree.hasWorldgenSource()) {
                     tree.outputs().keySet().forEach(item -> addGrowth(seed, item, knownValues));
+                }
+            });
+            availableFluids.forEach(fluid -> {
+                var properties = inputs.fluids().discovery().fluids().get(fluid);
+                if (properties != null && properties.bucket() != null) {
+                    addProduction(properties.bucket(), List.of(Set.of(Items.BUCKET)), knownValues);
                 }
             });
         }
