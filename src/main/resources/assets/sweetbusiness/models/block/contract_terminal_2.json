@@ -1,0 +1,10 @@
+{
+  "parent": "sweetbusiness:block/contract_terminal",
+  "textures": {
+    "casing": "minecraft:block/iron_block",
+    "top": "minecraft:block/iron_block",
+    "bottom": "minecraft:block/iron_block",
+    "trim": "minecraft:block/polished_blackstone",
+    "indicator": "minecraft:block/redstone_block"
+  }
+}

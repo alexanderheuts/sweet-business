@@ -1,0 +1,10 @@
+{
+  "parent": "sweetbusiness:block/contract_terminal",
+  "textures": {
+    "casing": "minecraft:block/netherite_block",
+    "top": "minecraft:block/netherite_block",
+    "bottom": "minecraft:block/netherite_block",
+    "trim": "minecraft:block/polished_blackstone",
+    "indicator": "minecraft:block/redstone_block"
+  }
+}

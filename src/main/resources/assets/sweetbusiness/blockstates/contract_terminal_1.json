@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "sweetbusiness:block/contract_terminal_1",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "sweetbusiness:block/contract_terminal_1",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "sweetbusiness:block/contract_terminal_1",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "sweetbusiness:block/contract_terminal_1",
+      "y": 270
+    }
+  }
+}

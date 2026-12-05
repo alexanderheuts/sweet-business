@@ -1,0 +1,267 @@
+{
+  "parent": "sweetbusiness:block/contract_terminal",
+  "textures": {
+    "casing": "minecraft:block/netherite_block",
+    "top": "minecraft:block/netherite_block",
+    "bottom": "minecraft:block/netherite_block",
+    "trim": "minecraft:block/quartz_block_side",
+    "indicator": "minecraft:block/sea_lantern",
+    "badge": "minecraft:block/quartz_block_side"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#casing",
+          "cullface": "north"
+        },
+        "east": {
+          "texture": "#casing",
+          "cullface": "east"
+        },
+        "south": {
+          "texture": "#casing",
+          "cullface": "south"
+        },
+        "west": {
+          "texture": "#casing",
+          "cullface": "west"
+        },
+        "up": {
+          "texture": "#top",
+          "cullface": "up"
+        },
+        "down": {
+          "texture": "#bottom",
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        6,
+        -0.0625
+      ],
+      "to": [
+        14,
+        15,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#trim"
+        }
+      }
+    },
+    {
+      "from": [
+        3,
+        7,
+        -0.125
+      ],
+      "to": [
+        13,
+        14,
+        -0.0625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#screen"
+        }
+      }
+    },
+    {
+      "from": [
+        3,
+        3,
+        -0.0625
+      ],
+      "to": [
+        13,
+        5,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#trim"
+        }
+      }
+    },
+    {
+      "from": [
+        4,
+        3.5,
+        -0.125
+      ],
+      "to": [
+        12,
+        4.5,
+        -0.0625
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#slot"
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        2.5,
+        -0.1875
+      ],
+      "to": [
+        11,
+        3.75,
+        -0.125
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#paper"
+        }
+      }
+    },
+    {
+      "from": [
+        1,
+        1,
+        -0.0625
+      ],
+      "to": [
+        2,
+        2,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#indicator"
+        }
+      }
+    },
+    {
+      "from": [
+        13.25,
+        1.4,
+        -0.1875
+      ],
+      "to": [
+        13.75,
+        4.4,
+        -0.125
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#badge"
+        }
+      }
+    },
+    {
+      "from": [
+        12,
+        2.65,
+        -0.1875
+      ],
+      "to": [
+        15,
+        3.15,
+        -0.125
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#badge"
+        }
+      }
+    },
+    {
+      "from": [
+        13,
+        2.4,
+        -0.1875
+      ],
+      "to": [
+        14,
+        3.4,
+        -0.125
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#badge"
+        }
+      },
+      "rotation": {
+        "origin": [
+          13.5,
+          2.9,
+          0
+        ],
+        "axis": "z",
+        "angle": 45
+      }
+    }
+  ]
+}

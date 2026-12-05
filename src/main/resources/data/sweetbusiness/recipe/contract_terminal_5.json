@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "MPM",
+    "MCM",
+    "MRM"
+  ],
+  "key": {
+    "M": {
+      "item": "minecraft:netherite_ingot"
+    },
+    "P": {
+      "item": "minecraft:paper"
+    },
+    "C": {
+      "item": "sweetbusiness:contract_terminal_4"
+    },
+    "R": {
+      "item": "minecraft:nether_star"
+    }
+  },
+  "result": {
+    "id": "sweetbusiness:contract_terminal_5",
+    "count": 1
+  }
+}

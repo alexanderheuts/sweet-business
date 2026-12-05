@@ -14,5 +14,10 @@
   "message.sweetbusiness.contract.unsupported_reward": "Cannot redeem contract: unsupported reward.",
   "message.sweetbusiness.contract.delivered": "Delivered %s items.",
   "message.sweetbusiness.contract.complete": "Contract complete.",
-  "message.sweetbusiness.contract.no_matching_items": "No matching items in main inventory."
+  "message.sweetbusiness.contract.no_matching_items": "No matching items in main inventory.",
+  "block.sweetbusiness.contract_terminal_1": "Contract Terminal I",
+  "block.sweetbusiness.contract_terminal_2": "Contract Terminal II",
+  "block.sweetbusiness.contract_terminal_3": "Contract Terminal III",
+  "block.sweetbusiness.contract_terminal_4": "Contract Terminal IV",
+  "block.sweetbusiness.contract_terminal_5": "Contract Terminal V"
 }
