@@ -2,7 +2,6 @@ package com.holysweet.sweetbusiness.discovery.block;
 
 import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.discovery.simulation.BlockLootSimulator;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -14,6 +13,7 @@ import net.minecraft.world.level.storage.loot.LootTable;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 public final class GrassDropDiscoverer {
 
@@ -28,11 +28,11 @@ public final class GrassDropDiscoverer {
         }
     }
 
-    public static DiscoveryResult discoverDrops(ServerLevel level) {
+    public static DiscoveryResult discoverDrops(ServerLevel level, Set<Block> generatedBlocks) {
         Map<Block, Map<Item, Double>> expectedDrops = new HashMap<>();
         Map<Block, String> failures = new HashMap<>();
 
-        for (Block block : BuiltInRegistries.BLOCK) {
+        for (Block block : generatedBlocks) {
             if (!isGrass(block)) continue;
 
             try {

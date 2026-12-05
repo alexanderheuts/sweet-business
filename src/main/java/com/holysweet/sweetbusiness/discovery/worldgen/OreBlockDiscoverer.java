@@ -21,7 +21,7 @@ public final class OreBlockDiscoverer {
     public static Map<PlacedFeature, OreProperties> discoverBlocks(WorldGenDiscoverer.DiscoveryResult worldgen) {
         Map<PlacedFeature, OreProperties> ores = new HashMap<>();
         for (PlacedFeature feature : worldgen.featureBiomes().keySet()) {
-            if (feature.feature().value().config() instanceof OreConfiguration config) {
+            if (feature.feature().value().config() instanceof OreConfiguration config && config.size > 0) {
                 List<BlockState> states = config.targetStates.stream().map(target -> target.state).toList();
                 ores.put(feature, new OreProperties(config.size, states));
             }

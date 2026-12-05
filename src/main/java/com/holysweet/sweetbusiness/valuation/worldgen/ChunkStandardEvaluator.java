@@ -1,7 +1,6 @@
 package com.holysweet.sweetbusiness.valuation.worldgen;
 
 import com.holysweet.sweetbusiness.config.ValuationConfig;
-import com.holysweet.sweetbusiness.evaluation.worldgen.TerrainClassifier;
 import com.holysweet.sweetbusiness.evaluation.block.TierResolver;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -12,6 +11,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class ChunkStandardEvaluator {
 
@@ -22,20 +22,16 @@ public final class ChunkStandardEvaluator {
 
     private ChunkStandardEvaluator() {}
 
-    public static Map<Block, Double> calculateAnchorValues(Map<Block, Double> oreVolumes) {
+    public static Map<Block, Double> calculateAnchorValues(Map<Block, Double> oreVolumes, Set<Block> generatedTerrain) {
         Map<Block, Double> finalValues = new HashMap<>();
         Map<Block, Double> fancyVolumes = new HashMap<>();
 
         double boringBlockValue = ValuationConfig.TERRAIN_BASELINE.get();
 
-        // Structural terrain is not necessarily represented by an ore feature.
-        for (Block block : BuiltInRegistries.BLOCK) {
-            if (TerrainClassifier.isBoringTerrain(block)) {
-                finalValues.put(block, boringBlockValue);
-            }
-        }
+        generatedTerrain.forEach(block -> finalValues.put(block, boringBlockValue));
 
         for (Map.Entry<Block, Double> entry : oreVolumes.entrySet()) {
+            if (!Double.isFinite(entry.getValue()) || entry.getValue() <= 0) continue;
             if (!finalValues.containsKey(entry.getKey())) {
                 fancyVolumes.put(entry.getKey(), entry.getValue());
             }

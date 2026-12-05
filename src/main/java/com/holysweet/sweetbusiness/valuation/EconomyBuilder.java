@@ -12,6 +12,7 @@ import com.holysweet.sweetbusiness.discovery.renewable.CropDiscoverer;
 import com.holysweet.sweetbusiness.discovery.renewable.TreeDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.StructureBlockDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.BlockPlacementDiscoverer;
+import com.holysweet.sweetbusiness.discovery.worldgen.GeneratorTerrainDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.OreBlockDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.WorldGenDiscoverer;
 import com.holysweet.sweetbusiness.evaluation.block.TierResolver;
@@ -39,6 +40,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.block.Block;
@@ -69,10 +71,20 @@ public final class EconomyBuilder {
         collectConfiguredAnchors(ValuationConfig.BASE_ITEMS.get(), false, configuredAnchors);
 
         var worldgen = WorldGenDiscoverer.discoverFeatures(server);
-        var blocks = prepareBlocks(server, worldgen);
         var placements = BlockPlacementDiscoverer.discoverBlocks(server.registryAccess(), worldgen);
-        var grass = GrassDropDiscoverer.discoverDrops(server.overworld());
+        var terrain = GeneratorTerrainDiscoverer.discoverTerrain(server);
         var structures = StructureBlockDiscoverer.discoverBlocks(server);
+        Set<Block> generatedBlocks = new HashSet<>(terrain.sources().keySet());
+        generatedBlocks.addAll(placements.sources().keySet());
+        generatedBlocks.addAll(structures.sources().keySet());
+        var blocks = prepareBlocks(server, worldgen, placements, terrain, structures);
+        var grass = GrassDropDiscoverer.discoverDrops(server.overworld(), generatedBlocks);
+        if (!worldgen.failures().isEmpty()) {
+            LOGGER.warn("Worldgen feature discovery incomplete for {} dimensions.", worldgen.failures().size());
+        }
+        if (!terrain.failures().isEmpty()) {
+            LOGGER.warn("Generator terrain discovery incomplete for {} dimensions.", terrain.failures().size());
+        }
         var crops = CropEvaluator.evaluateCrops(CropDiscoverer.discoverCrops(server.overworld(), placements, grass, structures));
         var cropAnchors = CropValuator.valueNaturalCrops(crops, ValuationConfig.CROP_BASELINE.get().floatValue());
         var entityLoot = EntityLootDiscoverer.discoverLoot(server, entityDiscovery.properties());
@@ -89,13 +101,11 @@ public final class EconomyBuilder {
         }
         Set<Item> craftableItems = new HashSet<>();
         recipes.forEach(recipe -> craftableItems.add(recipe.output()));
-        Set<Block> naturalBlocks = new HashSet<>(placements.sources().keySet());
-        naturalBlocks.addAll(structures.sources().keySet());
         Set<ResourceLocation> naturalFeatures = new HashSet<>();
         placements.sources().values().forEach(sources -> sources.forEach(source ->
                 source.configuredFeatureId().ifPresent(naturalFeatures::add)));
         var trees = TreeEvaluator.evaluateTrees(TreeDiscoverer.discoverTrees(server.overworld()),
-                naturalBlocks, naturalFeatures, craftableItems);
+                generatedBlocks, naturalFeatures, craftableItems);
         var treeSettings = new TreeValuator.Settings(ValuationConfig.SAPLING_BASELINE.get(), ValuationConfig.TREE_WOOD_BASELINE.get());
         var treeAnchors = TreeValuator.valueNaturalTrees(trees, treeSettings);
         return new EconomyInputs(configuredAnchors, blocks, crops, cropAnchors, trees, treeAnchors, treeSettings,
@@ -124,7 +134,10 @@ public final class EconomyBuilder {
         return List.copyOf(ingredients);
     }
 
-    private static List<BlockAnchors> prepareBlocks(MinecraftServer server, WorldGenDiscoverer.DiscoveryResult worldgen) {
+    private static List<BlockAnchors> prepareBlocks(MinecraftServer server, WorldGenDiscoverer.DiscoveryResult worldgen,
+                                                   BlockPlacementDiscoverer.DiscoveryResult placements,
+                                                   GeneratorTerrainDiscoverer.DiscoveryResult terrain,
+                                                   StructureBlockDiscoverer.DiscoveryResult structures) {
         var oreBlocks = OreBlockDiscoverer.discoverBlocks(worldgen);
         Map<Block, Set<String>> oreFeatures = new HashMap<>();
         var configuredFeatures = server.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
@@ -134,14 +147,33 @@ public final class EconomyBuilder {
                     oreFeatures.computeIfAbsent(state.getBlock(), key -> new TreeSet<>()).add(id.toString()));
         });
         var oreVolumes = OreVolumeEvaluator.evaluateVolumes(worldgen, oreBlocks);
-        var blockValues = ChunkStandardEvaluator.calculateAnchorValues(oreVolumes);
+        Map<Block, Set<String>> terrainSources = new HashMap<>();
+        terrain.sources().forEach((block, sources) -> sources.forEach(source ->
+                addTerrainSource(terrainSources, block, source.dimension() + " (" + source.kind() + ")")));
+        placements.sources().forEach((block, sources) -> {
+            if (TerrainClassifier.isBoringTerrain(block)) {
+                sources.forEach(source -> addTerrainSource(terrainSources, block, source.placedFeatureId().toString()));
+            }
+        });
+        structures.sources().forEach((block, sources) -> {
+            if (TerrainClassifier.isBoringTerrain(block)) {
+                sources.forEach(source -> addTerrainSource(terrainSources, block, source.structureId().toString()));
+            }
+        });
+        oreVolumes.forEach((block, volume) -> {
+            if (TerrainClassifier.isBoringTerrain(block)) {
+                oreFeatures.getOrDefault(block, Set.of()).forEach(feature -> addTerrainSource(terrainSources, block, feature));
+            }
+        });
+        var blockValues = ChunkStandardEvaluator.calculateAnchorValues(oreVolumes, terrainSources.keySet());
         List<BlockAnchors> blocks = new ArrayList<>();
         for (var entry : blockValues.entrySet()) {
             Block block = entry.getKey();
-            boolean terrain = TerrainClassifier.isBoringTerrain(block);
-            String detail = String.join(";", oreFeatures.getOrDefault(block, Set.of()));
-            AnchorSource source = new AnchorSource(terrain ? "terrain" : "worldgen",
-                    terrain || detail.isEmpty() ? BuiltInRegistries.BLOCK.getKey(block).toString() : detail);
+            if (block.asItem() == Items.AIR || !TerrainClassifier.canAnchorTerrain(block.defaultBlockState())) continue;
+            boolean isTerrain = terrainSources.containsKey(block);
+            String detail = String.join(";", isTerrain ? terrainSources.get(block) : oreFeatures.getOrDefault(block, Set.of()));
+            AnchorSource source = new AnchorSource(isTerrain ? "terrain" : "worldgen",
+                    detail.isEmpty() ? BuiltInRegistries.BLOCK.getKey(block).toString() : detail);
             Map<Item, Double> drops = Map.of();
             if (block.getLootTable() != BuiltInLootTables.EMPTY) {
                 var rawDrops = BlockDropDiscoverer.getAverageDrops(server.overworld(), block);
@@ -151,6 +183,12 @@ public final class EconomyBuilder {
                     TierResolver.getBlockTechLevel(block.defaultBlockState()), source, drops, block.getLootTable().location()));
         }
         return List.copyOf(blocks);
+    }
+
+    private static void addTerrainSource(Map<Block, Set<String>> sources, Block block, String detail) {
+        if (block.asItem() != Items.AIR && TerrainClassifier.canAnchorTerrain(block.defaultBlockState())) {
+            sources.computeIfAbsent(block, ignored -> new TreeSet<>()).add(detail);
+        }
     }
 
     public static void logResult(EconomyInputs inputs, EconomyResult result) {

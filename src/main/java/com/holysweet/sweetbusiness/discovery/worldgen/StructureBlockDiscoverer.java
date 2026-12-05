@@ -56,14 +56,19 @@ public final class StructureBlockDiscoverer {
         Map<ResourceLocation, Set<String>> failures = new HashMap<>();
         Map<ResourceLocation, TemplateData> templates = new HashMap<>();
         Set<ResourceLocation> visited = new HashSet<>();
+        if (!server.getWorldData().worldGenOptions().generateStructures()) {
+            return new DiscoveryResult(sources, failures);
+        }
         var structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
 
         // Use structure sets available to the loaded dimensions, not every registered template or pool.
         for (var level : server.getAllLevels()) {
+            var biomes = level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes();
             for (var set : level.getChunkSource().getGeneratorState().possibleStructureSets()) {
                 for (var entry : set.value().structures()) {
                     if (entry.weight() <= 0) continue;
                     Structure structure = entry.structure().value();
+                    if (structure.biomes().stream().noneMatch(biomes::contains)) continue;
                     ResourceLocation id = structures.getKey(structure);
                     if (id == null || !visited.add(id)) continue;
                     StructureDiscovery discovery = new StructureDiscovery(server, id, sources, templates);

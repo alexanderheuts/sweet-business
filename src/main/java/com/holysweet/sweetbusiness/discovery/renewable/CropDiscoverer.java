@@ -5,7 +5,6 @@ import com.holysweet.sweetbusiness.discovery.block.GrassDropDiscoverer;
 import com.holysweet.sweetbusiness.discovery.simulation.BlockLootSimulator;
 import com.holysweet.sweetbusiness.discovery.worldgen.BlockPlacementDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.BlockPlacementDiscoverer.PlacementSource;
-import com.holysweet.sweetbusiness.discovery.worldgen.WorldGenDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.StructureBlockDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.StructureBlockDiscoverer.StructureSource;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -43,10 +42,6 @@ public final class CropDiscoverer {
             structureSources = Set.copyOf(structureSources);
         }
 
-        public boolean dropsPlantingItem(Item plantingItem) {
-            return expectedDrops.getOrDefault(plantingItem, 0.0) > 0.0;
-        }
-
         public boolean hasWorldgenSource() {
             return !grassSources.isEmpty() || !worldgenSources.isEmpty() || !structureSources.isEmpty();
         }
@@ -66,21 +61,6 @@ public final class CropDiscoverer {
             structureFailures.forEach((id, reasons) -> structureSnapshot.put(id, Set.copyOf(reasons)));
             structureFailures = Map.copyOf(structureSnapshot);
         }
-    }
-
-    public static DiscoveryResult discoverCrops(ServerLevel level) {
-        var worldgen = WorldGenDiscoverer.discoverFeatures(level.getServer());
-        var placements = BlockPlacementDiscoverer.discoverBlocks(level.registryAccess(), worldgen);
-        return discoverCrops(level, placements);
-    }
-
-    public static DiscoveryResult discoverCrops(ServerLevel level, BlockPlacementDiscoverer.DiscoveryResult placements) {
-        return discoverCrops(level, placements, GrassDropDiscoverer.discoverDrops(level));
-    }
-
-    public static DiscoveryResult discoverCrops(ServerLevel level, BlockPlacementDiscoverer.DiscoveryResult placements,
-                                                GrassDropDiscoverer.DiscoveryResult grass) {
-        return discoverCrops(level, placements, grass, StructureBlockDiscoverer.discoverBlocks(level.getServer()));
     }
 
     public static DiscoveryResult discoverCrops(ServerLevel level, BlockPlacementDiscoverer.DiscoveryResult placements,

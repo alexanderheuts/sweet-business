@@ -80,6 +80,7 @@ public final class BlockPlacementDiscoverer {
             // Shared or cyclic feature references only need visiting once per root.
             if (!visited.add(placed)) return;
             try {
+                if (!PlacementModifierDiscoverer.canPlace(placed)) return;
                 discoverConfiguration(placed.feature().value());
             } catch (RuntimeException | LinkageError exception) {
                 failures.add(exception.getClass().getName() + ": " + exception.getMessage());
@@ -95,7 +96,9 @@ public final class BlockPlacementDiscoverer {
                     tree.contents().allStates().forEach(state -> addSource(state.getBlock(), configured));
                     failures.addAll(tree.failures());
                 }
-                case RandomPatchConfiguration patch -> discover(patch.feature().value());
+                case RandomPatchConfiguration patch -> {
+                    if (patch.tries() > 0) discover(patch.feature().value());
+                }
                 case RandomFeatureConfiguration selector -> {
                     // A guaranteed choice makes later choices and the default unreachable.
                     boolean reachable = true;
@@ -113,8 +116,9 @@ public final class BlockPlacementDiscoverer {
                 }
                 case SimpleBlockConfiguration(var toPlace) -> discoverProvider(toPlace, configured);
                 case BlockPileConfiguration pile -> discoverProvider(pile.stateProvider, configured);
-                case OreConfiguration ore ->
-                        ore.targetStates.forEach(target -> addSource(target.state.getBlock(), configured));
+                case OreConfiguration ore -> {
+                    if (ore.size > 0) ore.targetStates.forEach(target -> addSource(target.state.getBlock(), configured));
+                }
                 case ReplaceBlockConfiguration replacement ->
                         replacement.targetStates.forEach(target -> addSource(target.state.getBlock(), configured));
                 default -> failures.add("Unsupported feature configuration: " + config.getClass().getName());
