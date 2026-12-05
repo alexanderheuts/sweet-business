@@ -3,7 +3,9 @@ package com.holysweet.sweetbusiness.valuation.recipe;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidResource;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
+import com.holysweet.sweetbusiness.util.CalculationCancellation;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -28,6 +30,7 @@ public final class ProductionGraph {
     public static List<Production> collect(EconomyInputs inputs) {
         List<Production> productions = new ArrayList<>();
         inputs.recipes().forEach(recipe -> {
+            CalculationCancellation.check();
             List<Set<RecipeResource>> slots = new ArrayList<>();
             recipe.ingredients().forEach(ingredient -> {
                 Set<RecipeResource> alternatives = new HashSet<>();

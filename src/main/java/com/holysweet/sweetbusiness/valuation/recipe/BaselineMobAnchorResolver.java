@@ -1,15 +1,17 @@
 package com.holysweet.sweetbusiness.valuation.recipe;
 
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
+import com.holysweet.sweetbusiness.util.CalculationCancellation;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import com.holysweet.sweetbusiness.valuation.ValueMath;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator.DropAnchor;
+import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidResource;
-import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
 import net.minecraft.world.level.material.Fluid;
 
 import java.util.ArrayDeque;
@@ -46,6 +48,7 @@ public final class BaselineMobAnchorResolver {
             if (isAcquisitionValue(value)) available.add(resource);
         });
         for (Item item : candidates) {
+            CalculationCancellation.check();
             roots.remove(item);
             if (!graph.canProduce(item, available, roots, inputs)) roots.add(item);
         }
@@ -74,6 +77,7 @@ public final class BaselineMobAnchorResolver {
             outputs.add(output);
             requiredSlots.add(ingredients.size());
             for (Set<RecipeResource> alternatives : ingredients) {
+                CalculationCancellation.check();
                 int slot = slotRecipes.size();
                 slotRecipes.add(recipe);
                 alternatives.forEach(item -> slotsUsingItem.computeIfAbsent(item, ignored -> new ArrayList<>()).add(slot));
@@ -89,9 +93,11 @@ public final class BaselineMobAnchorResolver {
             int[] remaining = requiredSlots.stream().mapToInt(Integer::intValue).toArray();
             boolean[] satisfied = new boolean[slotRecipes.size()];
             while (!queue.isEmpty()) {
+                CalculationCancellation.check();
                 RecipeResource item = queue.removeFirst();
                 if (item.equals(new ItemResource(target))) return true;
                 for (int slot : slotsUsingItem.getOrDefault(item, List.of())) {
+                    CalculationCancellation.check();
                     if (satisfied[slot]) continue;
                     satisfied[slot] = true;
                     int recipe = slotRecipes.get(slot);

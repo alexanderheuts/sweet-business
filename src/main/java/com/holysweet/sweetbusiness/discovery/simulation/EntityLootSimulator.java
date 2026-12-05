@@ -1,6 +1,9 @@
 package com.holysweet.sweetbusiness.discovery.simulation;
 
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
+
 import com.mojang.authlib.GameProfile;
+
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.Item;
@@ -13,6 +16,7 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 public final class EntityLootSimulator {
 
@@ -25,9 +29,14 @@ public final class EntityLootSimulator {
         killer = new FakePlayer(level, new GameProfile(killerId, "[SweetBusiness]"));
     }
 
-    public Map<Item, Double> simulate(Mob mob, LootTable table, int iterations) {
-        // An unequipped, unspawned player enables player-kill conditions without Looting or Luck bonuses.
-        LootParams params = new LootParams.Builder(level)
+    public CompletableFuture<Map<Item, Double>> simulate(Mob mob, LootTable table, int iterations,
+            DiscoveryWork work, String source) {
+        return work.submit(source + " | loot context", () -> context(mob))
+                .thenCompose(params -> LootSimulator.getInstance().simulate(table, params, iterations, work, source));
+    }
+
+    private LootParams context(Mob mob) {
+        return new LootParams.Builder(level)
                 .withParameter(LootContextParams.THIS_ENTITY, mob)
                 .withParameter(LootContextParams.ORIGIN, mob.position())
                 .withParameter(LootContextParams.DAMAGE_SOURCE, level.damageSources().playerAttack(killer))
@@ -36,6 +45,5 @@ public final class EntityLootSimulator {
                 .withParameter(LootContextParams.LAST_DAMAGE_PLAYER, killer)
                 .withLuck(0.0F)
                 .create(LootContextParamSets.ENTITY);
-        return LootSimulator.getInstance().simulate(table, params, iterations);
     }
 }

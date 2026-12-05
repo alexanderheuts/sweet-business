@@ -41,5 +41,12 @@
   "message.sweetbusiness.terminal.busy": "This terminal is already printing.",
   "block.sweetbusiness.shipping_crate": "Shipping Crate",
   "screen.sweetbusiness.shipping_crate.contract": "Contract",
-  "screen.sweetbusiness.shipping_crate.delivery": "Use automation to deliver items."
+  "screen.sweetbusiness.shipping_crate.delivery": "Use automation to deliver items.",
+  "message.sweetbusiness.economy.building": "Economy is building. Contract generation will be available when ready.",
+  "message.sweetbusiness.economy.rebuilding": "Economy is rebuilding. The existing economy remains available.",
+  "message.sweetbusiness.economy.rebuilt": "Economy rebuilt in %s seconds.",
+  "message.sweetbusiness.economy.failed": "Economy build failed. Contract generation is unavailable; see the server log.",
+  "message.sweetbusiness.economy.failed_retained": "Economy rebuild failed. The previous economy was retained; see the server log.",
+  "message.sweetbusiness.economy.unavailable": "Economy is not ready. Contract generation is unavailable.",
+  "screen.sweetbusiness.terminal.building": "Economy is building..."
 }

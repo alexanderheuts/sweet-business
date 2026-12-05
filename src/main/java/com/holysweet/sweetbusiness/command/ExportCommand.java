@@ -3,20 +3,24 @@ package com.holysweet.sweetbusiness.command;
 import com.holysweet.sweetbusiness.export.ExportHandler;
 import com.holysweet.sweetbusiness.export.ExportReport;
 import com.holysweet.sweetbusiness.export.report.AnchorReport;
+import com.holysweet.sweetbusiness.export.report.BaremetalUnresolvedReport;
+import com.holysweet.sweetbusiness.export.report.EconomyBuildReport;
 import com.holysweet.sweetbusiness.export.report.FluidReport;
 import com.holysweet.sweetbusiness.export.report.RecipeDiscoveryReport;
-import com.holysweet.sweetbusiness.export.report.ValuationReport;
 import com.holysweet.sweetbusiness.export.report.UnresolvedReport;
-import com.holysweet.sweetbusiness.export.report.BaremetalUnresolvedReport;
+import com.holysweet.sweetbusiness.export.report.ValuationReport;
+
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.logging.LogUtils;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+
 import org.slf4j.Logger;
 
 import java.io.IOException;
@@ -33,7 +37,7 @@ public final class ExportCommand {
 
     public static LiteralArgumentBuilder<CommandSourceStack> register() {
         return register(List.of(new AnchorReport(), new ValuationReport(), new UnresolvedReport(),
-                new BaremetalUnresolvedReport(), new FluidReport(), new RecipeDiscoveryReport()));
+                new BaremetalUnresolvedReport(), new FluidReport(), new RecipeDiscoveryReport(), new EconomyBuildReport()));
     }
 
     public static LiteralArgumentBuilder<CommandSourceStack> register(List<ExportReport> reports) {

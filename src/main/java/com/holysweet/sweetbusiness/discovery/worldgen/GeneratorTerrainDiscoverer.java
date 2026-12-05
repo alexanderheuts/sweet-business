@@ -1,7 +1,9 @@
 package com.holysweet.sweetbusiness.discovery.worldgen;
 
-import net.minecraft.resources.ResourceLocation;
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
+
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -10,9 +12,10 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 public final class GeneratorTerrainDiscoverer {
 
@@ -31,16 +34,17 @@ public final class GeneratorTerrainDiscoverer {
         }
     }
 
-    public static DiscoveryResult discoverTerrain(RegistryAccess registries, List<ServerLevel> levels) {
+    public static CompletableFuture<DiscoveryResult> discoverTerrain(RegistryAccess registries, List<ServerLevel> levels,
+                                                                     DiscoveryWork work) {
         Map<Block, Set<TerrainSource>> sources = new HashMap<>();
         Map<ResourceLocation, Set<String>> failures = new HashMap<>();
-        for (var level : levels) {
+        return work.forEach(levels, level -> work.submit("dimension", level.dimension().location().toString(), () -> {
             ResourceLocation dimension = level.dimension().location();
             var generator = level.getChunkSource().getGenerator();
             try {
                 if (generator instanceof NoiseBasedChunkGenerator noise) {
                     var settings = noise.generatorSettings().value();
-                    if (settings.noiseSettings().height() <= 0) continue;
+                    if (settings.noiseSettings().height() <= 0) return null;
                     if (settings.noiseRouter().finalDensity().maxValue() > 0) {
                         addSource(sources, settings.defaultBlock(), dimension, "default_block");
                         Set<ResourceLocation> biomes = new HashSet<>();
@@ -66,8 +70,8 @@ public final class GeneratorTerrainDiscoverer {
                 reasons.add(exception.getClass().getName() + ": " + exception.getMessage());
                 failures.put(dimension, reasons);
             }
-        }
-        return new DiscoveryResult(sources, failures);
+            return null;
+        })).thenApply(ignored -> new DiscoveryResult(sources, failures));
     }
 
     private static void addSource(Map<Block, Set<TerrainSource>> sources, BlockState state,

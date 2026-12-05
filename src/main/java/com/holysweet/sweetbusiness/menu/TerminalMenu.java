@@ -9,6 +9,7 @@ import com.holysweet.sweetbusiness.contract.offer.ContractOfferManager;
 import com.holysweet.sweetbusiness.contract.offer.DailyContractOffers;
 import com.holysweet.sweetbusiness.item.ContractItem;
 import com.holysweet.sweetbusiness.util.Constants;
+import com.holysweet.sweetbusiness.valuation.build.EconomyBuildManager;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -47,6 +48,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
     private final SimpleContainer previews = new SimpleContainer(Constants.DAILY_CONTRACT_OFFER_COUNT);
     private final DataSlot terminalTier = DataSlot.standalone();
     private final DataSlot offersReady = DataSlot.standalone();
+    private final DataSlot economyBuilding = DataSlot.standalone();
     private final DataSlot printing = DataSlot.standalone();
     private final DataSlot progress = DataSlot.standalone();
     private final Player owner;
@@ -74,6 +76,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
         terminalTier.set(tier);
         addDataSlot(terminalTier);
         addDataSlot(offersReady);
+        addDataSlot(economyBuilding);
         addDataSlot(printing);
         addDataSlot(progress);
         // Vanilla menu data packets carry 16-bit values; preserve all bits of the world day.
@@ -144,6 +147,10 @@ public final class TerminalMenu extends AbstractContainerMenu {
         return offersReady.get() != 0;
     }
 
+    public boolean isEconomyBuilding() {
+        return economyBuilding.get() != 0;
+    }
+
     public long getOfferDay() {
         return offerDay;
     }
@@ -191,6 +198,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
 
     private void refreshOffers() {
         if (terminal == null || !(owner instanceof ServerPlayer player) || !stillValid(player)) return;
+        economyBuilding.set(EconomyBuildManager.getInstance().isBuilding(player.server) ? 1 : 0);
         var current = ContractOfferManager.getOffers(player.server, player.getUUID()).orElse(null);
         if (current == displayedOffers) return;
         displayedOffers = current;

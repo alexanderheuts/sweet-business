@@ -1,32 +1,32 @@
 package com.holysweet.sweetbusiness.valuation;
 
 import com.holysweet.sweetbusiness.config.ServerConfig;
-import com.holysweet.sweetbusiness.config.ValuationConfig;
 import com.holysweet.sweetbusiness.config.TierConfig;
-import com.holysweet.sweetbusiness.discovery.fluid.FluidDiscoverer;
-import com.holysweet.sweetbusiness.valuation.fluid.FluidInputs;
-import com.holysweet.sweetbusiness.valuation.recipe.ProcessingTax;
-import net.minecraft.world.level.material.Fluid;
-import net.minecraft.world.level.material.Fluids;
+import com.holysweet.sweetbusiness.config.ValuationConfig;
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
 import com.holysweet.sweetbusiness.discovery.block.BlockDropDiscoverer;
 import com.holysweet.sweetbusiness.discovery.block.GrassDropDiscoverer;
 import com.holysweet.sweetbusiness.discovery.entity.EntityDiscoverer;
 import com.holysweet.sweetbusiness.discovery.entity.EntityLootDiscoverer;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer;
+import com.holysweet.sweetbusiness.discovery.fluid.FluidDiscoverer;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeDiscoverer;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemOutput;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
 import com.holysweet.sweetbusiness.discovery.renewable.CropDiscoverer;
 import com.holysweet.sweetbusiness.discovery.renewable.TreeDiscoverer;
-import com.holysweet.sweetbusiness.discovery.worldgen.StructureBlockDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.BlockPlacementDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.GeneratorTerrainDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.OreBlockDiscoverer;
+import com.holysweet.sweetbusiness.discovery.worldgen.StructureBlockDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.WorldGenDiscoverer;
 import com.holysweet.sweetbusiness.evaluation.block.TierResolver;
 import com.holysweet.sweetbusiness.evaluation.entity.EntityEvaluator;
+import com.holysweet.sweetbusiness.evaluation.entity.EntityTierEvaluator.EntityTier;
 import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator;
+import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator.CropEvaluation;
 import com.holysweet.sweetbusiness.evaluation.renewable.TreeEvaluator;
+import com.holysweet.sweetbusiness.evaluation.renewable.TreeEvaluator.TreeEvaluation;
 import com.holysweet.sweetbusiness.evaluation.worldgen.OreVolumeEvaluator;
 import com.holysweet.sweetbusiness.evaluation.worldgen.TerrainClassifier;
 import com.holysweet.sweetbusiness.util.Constants;
@@ -34,33 +34,41 @@ import com.holysweet.sweetbusiness.util.TagResolver;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.BlockAnchors;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.ConfiguredAnchor;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.ProcessingSettings;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorSource;
 import com.holysweet.sweetbusiness.valuation.block.BlockDropEvaluator;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator;
+import com.holysweet.sweetbusiness.valuation.fluid.FluidInputs;
+import com.holysweet.sweetbusiness.valuation.recipe.ProcessingTax;
 import com.holysweet.sweetbusiness.valuation.renewable.CropValuator;
 import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator;
 import com.holysweet.sweetbusiness.valuation.worldgen.ChunkStandardEvaluator;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.HashSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 public final class EconomyBuilder {
 
@@ -68,58 +76,114 @@ public final class EconomyBuilder {
 
     private EconomyBuilder() {}
 
-    public static EconomyInputs prepare(MinecraftServer server) {
-        var entityDiscovery = EntityDiscoverer.discoverEntities(server);
-        var entityTiers = EntityEvaluator.evaluateEntities(entityDiscovery, ServerConfig.SPAWN_EGGS_ENABLE_FARMING.get());
-        var processing = captureProcessingSettings(RecipeTypeDiscoverer.discoverRecipeTypes(server));
-        Map<Item, ConfiguredAnchor> configuredAnchors = new HashMap<>();
-        collectConfiguredAnchors(ValuationConfig.BASE_TAGS.get(), true, configuredAnchors);
-        collectConfiguredAnchors(ValuationConfig.BASE_ITEMS.get(), false, configuredAnchors);
+    public static CompletableFuture<EconomyInputs> prepare(MinecraftServer server,
+            Function<String, DiscoveryWork> stages) {
+        return new Preparation(server, stages).prepare();
+    }
 
-        var worldgenLevels = selectWorldgenLevels(server);
-        var worldgen = WorldGenDiscoverer.discoverFeatures(server.registryAccess(), worldgenLevels);
-        var placements = BlockPlacementDiscoverer.discoverBlocks(server.registryAccess(), worldgen);
-        var terrain = GeneratorTerrainDiscoverer.discoverTerrain(server.registryAccess(), worldgenLevels);
-        var structures = StructureBlockDiscoverer.discoverBlocks(server, worldgenLevels);
-        var fluidDiscovery = FluidDiscoverer.discover(worldgenLevels, terrain, placements, structures);
-        int fillingTier = TierConfig.BUCKET_FILLING_TIER.get();
-        boolean manualFilling = "manual".equals(TierConfig.BUCKET_FILLING_TYPE.get());
-        var fluidInputs = new FluidInputs(fluidDiscovery, collectFluidOverrides(),
-                ValuationConfig.RENEWABLE_FLUID_BASELINE.get(), ValuationConfig.NON_RENEWABLE_FLUID_BASELINE.get(),
-                fillingTier, manualFilling, new ProcessingTax(processing.baseBonus(),
-                processing.tierBonuses().get(fillingTier), manualFilling ? processing.manualBonus() : 0));
-        Set<Block> generatedBlocks = new HashSet<>(terrain.sources().keySet());
-        generatedBlocks.addAll(placements.sources().keySet());
-        generatedBlocks.addAll(structures.sources().keySet());
-        var blocks = prepareBlocks(server, worldgen, placements, terrain, structures);
-        var grass = GrassDropDiscoverer.discoverDrops(server.overworld(), generatedBlocks);
-        if (!worldgen.failures().isEmpty()) {
-            LOGGER.warn("Worldgen feature discovery incomplete for {} dimensions.", worldgen.failures().size());
-        }
-        if (!terrain.failures().isEmpty()) {
-            LOGGER.warn("Generator terrain discovery incomplete for {} dimensions.", terrain.failures().size());
-        }
-        var crops = CropEvaluator.evaluateCrops(CropDiscoverer.discoverCrops(server.overworld(), placements, grass, structures));
-        var cropAnchors = CropValuator.valueNaturalCrops(crops, ValuationConfig.CROP_BASELINE.get());
-        var entityLoot = EntityLootDiscoverer.discoverLoot(server, entityDiscovery.properties());
-        var mobDrops = EntityDropEvaluator.evaluateDropSources(entityTiers, entityLoot, ValuationConfig.MOB_XP_VALUE_MULTIPLIER.get());
+    private static final class Preparation {
+        private final MinecraftServer server;
+        private final Function<String, DiscoveryWork> stages;
+        private final Map<Item, ConfiguredAnchor> configuredAnchors = new HashMap<>();
+        private final Set<Block> generatedBlocks = new HashSet<>();
+        private EntityDiscoverer.DiscoveryResult entities;
+        private Map<EntityType<?>, EntityTier> entityTiers;
+        private ProcessingSettings processing;
+        private List<ServerLevel> levels;
+        private WorldGenDiscoverer.DiscoveryResult worldgen;
+        private BlockPlacementDiscoverer.DiscoveryResult placements;
+        private GeneratorTerrainDiscoverer.DiscoveryResult terrain;
+        private StructureBlockDiscoverer.DiscoveryResult structures;
+        private FluidInputs fluids;
+        private List<BlockAnchors> blocks;
+        private GrassDropDiscoverer.DiscoveryResult grass;
+        private Map<Item, CropEvaluation> crops;
+        private EntityLootDiscoverer.DiscoveryResult entityLoot;
+        private EntityDropEvaluator.DropEvaluation mobDrops;
+        private RecipeDiscoverer.DiscoveryResult recipes;
+        private Map<Item, TreeEvaluation> trees;
 
-        var recipeDiscovery = RecipeDiscoverer.discover(server.getRecipeManager(), server.registryAccess(), List.of());
-        List<RecipeInput> recipes = recipeDiscovery.recipes();
-        Set<Item> craftableItems = new HashSet<>();
-        recipes.forEach(recipe -> {
-            if (recipe.output() instanceof ItemOutput output) craftableItems.add(output.item());
-        });
-        Set<ResourceLocation> naturalFeatures = new HashSet<>();
-        placements.sources().values().forEach(sources -> sources.forEach(source ->
-                source.configuredFeatureId().ifPresent(naturalFeatures::add)));
-        var trees = TreeEvaluator.evaluateTrees(TreeDiscoverer.discoverTrees(server.overworld()),
-                generatedBlocks, naturalFeatures, craftableItems);
-        var treeSettings = new TreeValuator.Settings(ValuationConfig.SAPLING_BASELINE.get(), ValuationConfig.TREE_WOOD_BASELINE.get());
-        var treeAnchors = TreeValuator.valueNaturalTrees(trees, treeSettings);
-        return new EconomyInputs(configuredAnchors, blocks, crops, cropAnchors, trees, treeAnchors, treeSettings,
-                mobDrops.anchors(), mobDrops.sources(), entityTiers,
-                entityDiscovery.failures(), entityLoot.expectedDrops(), recipes, processing, fluidInputs, recipeDiscovery.failures());
+        private Preparation(MinecraftServer server, Function<String, DiscoveryWork> stages) {
+            this.server = server;
+            this.stages = stages;
+        }
+
+        private CompletableFuture<EconomyInputs> prepare() {
+            return stages.apply("Configuration").submit("capture configuration", () -> {
+                processing = captureProcessingSettings(RecipeTypeDiscoverer.discoverRecipeTypes(server));
+                collectConfiguredAnchors(ValuationConfig.BASE_TAGS.get(), true, configuredAnchors);
+                collectConfiguredAnchors(ValuationConfig.BASE_ITEMS.get(), false, configuredAnchors);
+                levels = selectWorldgenLevels(server);
+                return null;
+            }).thenCompose(ignored -> EntityDiscoverer.discoverEntities(server, stages.apply("Entities")))
+                    .thenAccept(result -> entities = result)
+                    .thenCompose(ignored -> stages.apply("Entity evaluation").submit("tier and XP evaluation", () -> {
+                        entityTiers = EntityEvaluator.evaluateEntities(entities, ServerConfig.SPAWN_EGGS_ENABLE_FARMING.get());
+                        return null;
+                    }))
+                    .thenCompose(ignored -> WorldGenDiscoverer.discoverFeatures(server.registryAccess(), levels,
+                            stages.apply("Worldgen features"))).thenAccept(result -> worldgen = result)
+                    .thenCompose(ignored -> BlockPlacementDiscoverer.discoverBlocks(server.registryAccess(), worldgen,
+                            stages.apply("Block placements"))).thenAccept(result -> placements = result)
+                    .thenCompose(ignored -> GeneratorTerrainDiscoverer.discoverTerrain(server.registryAccess(), levels,
+                            stages.apply("Generator terrain"))).thenAccept(result -> terrain = result)
+                    .thenCompose(ignored -> StructureBlockDiscoverer.discoverBlocks(server, levels,
+                            stages.apply("Structures"))).thenAccept(result -> structures = result)
+                    .thenCompose(ignored -> stages.apply("Fluids").submit("fluid discovery", () -> {
+                        var discovery = FluidDiscoverer.discover(levels, terrain, placements, structures);
+                        int tier = TierConfig.BUCKET_FILLING_TIER.get();
+                        boolean manual = "manual".equals(TierConfig.BUCKET_FILLING_TYPE.get());
+                        fluids = new FluidInputs(discovery, collectFluidOverrides(), ValuationConfig.RENEWABLE_FLUID_BASELINE.get(),
+                                ValuationConfig.NON_RENEWABLE_FLUID_BASELINE.get(), tier, manual,
+                                new ProcessingTax(processing.baseBonus(), processing.tierBonuses().get(tier),
+                                        manual ? processing.manualBonus() : 0));
+                        generatedBlocks.addAll(terrain.sources().keySet());
+                        generatedBlocks.addAll(placements.sources().keySet());
+                        generatedBlocks.addAll(structures.sources().keySet());
+                        return null;
+                    }))
+                    .thenCompose(ignored -> prepareBlocks(server, worldgen, placements, terrain, structures,
+                            stages.apply("Block anchors"))).thenAccept(result -> blocks = result)
+                    .thenCompose(ignored -> GrassDropDiscoverer.discoverDrops(server.overworld(), generatedBlocks,
+                            stages.apply("Grass drops"))).thenAccept(result -> grass = result)
+                    .thenCompose(ignored -> CropDiscoverer.discoverCrops(server.overworld(), placements, grass, structures,
+                            stages.apply("Crops")))
+                    .thenCompose(result -> stages.apply("Crop evaluation").submit("crop evaluation", () -> {
+                        crops = CropEvaluator.evaluateCrops(result);
+                        return null;
+                    }))
+                    .thenCompose(ignored -> EntityLootDiscoverer.discoverLoot(server, entities.properties(),
+                            stages.apply("Entity loot"))).thenAccept(result -> entityLoot = result)
+                    .thenCompose(ignored -> stages.apply("Entity drop valuation").submit("mob anchor distribution", () -> {
+                        mobDrops = EntityDropEvaluator.evaluateDropSources(entityTiers, entityLoot, ValuationConfig.MOB_XP_VALUE_MULTIPLIER.get());
+                        return null;
+                    }))
+                    .thenCompose(ignored -> RecipeDiscoverer.discover(server.getRecipeManager(), server.registryAccess(), List.of(),
+                            stages.apply("Recipes"))).thenAccept(result -> recipes = result)
+                    .thenCompose(ignored -> TreeDiscoverer.discoverTrees(server.overworld(), stages.apply("Trees")))
+                    .thenCompose(result -> stages.apply("Tree evaluation").submit("tree evaluation", () -> {
+                        Set<Item> craftableItems = new HashSet<>();
+                        recipes.recipes().forEach(recipe -> {
+                            if (recipe.output() instanceof ItemOutput output) craftableItems.add(output.item());
+                        });
+                        Set<ResourceLocation> naturalFeatures = new HashSet<>();
+                        placements.sources().values().forEach(sources -> sources.forEach(source ->
+                                source.configuredFeatureId().ifPresent(naturalFeatures::add)));
+                        trees = TreeEvaluator.evaluateTrees(result, generatedBlocks, naturalFeatures, craftableItems);
+                        return null;
+                    }))
+                    .thenCompose(ignored -> stages.apply("Inputs").submit("capture immutable calculation inputs", this::inputs));
+        }
+
+        private EconomyInputs inputs() {
+            if (!worldgen.failures().isEmpty()) LOGGER.warn("Worldgen discovery incomplete for {} dimensions.", worldgen.failures().size());
+            if (!terrain.failures().isEmpty()) LOGGER.warn("Terrain discovery incomplete for {} dimensions.", terrain.failures().size());
+            var treeSettings = new TreeValuator.Settings(ValuationConfig.SAPLING_BASELINE.get(), ValuationConfig.TREE_WOOD_BASELINE.get());
+            return new EconomyInputs(configuredAnchors, blocks, crops,
+                    CropValuator.valueNaturalCrops(crops, ValuationConfig.CROP_BASELINE.get()), trees,
+                    TreeValuator.valueNaturalTrees(trees, treeSettings), treeSettings, mobDrops.anchors(), mobDrops.sources(),
+                    entityTiers, entities.failures(), entityLoot.expectedDrops(), recipes.recipes(), processing, fluids, recipes.failures());
+        }
     }
 
     private static Map<Fluid, ConfiguredAnchor> collectFluidOverrides() {
@@ -154,7 +218,30 @@ public final class EconomyBuilder {
                 ValuationConfig.BASE_PROCESSING_BONUS.get(), ValuationConfig.MANUAL_PROCESSING_BONUS.get(), tierBonuses);
     }
 
-    private static List<BlockAnchors> prepareBlocks(MinecraftServer server, WorldGenDiscoverer.DiscoveryResult worldgen,
+    private record BlockPlan(Block block, BlockAnchors anchor) {}
+
+    private static CompletableFuture<List<BlockAnchors>> prepareBlocks(MinecraftServer server,
+            WorldGenDiscoverer.DiscoveryResult worldgen, BlockPlacementDiscoverer.DiscoveryResult placements,
+            GeneratorTerrainDiscoverer.DiscoveryResult terrain, StructureBlockDiscoverer.DiscoveryResult structures,
+            DiscoveryWork work) {
+        return work.submit("ore volumes and terrain anchors", () -> selectBlockAnchors(server, worldgen, placements, terrain, structures))
+                .thenCompose(anchors -> {
+                    List<BlockAnchors> result = new ArrayList<>();
+                    return work.forEach(anchors, plan -> {
+                        Block block = plan.block();
+                        BlockAnchors anchor = plan.anchor();
+                        if (block.getLootTable() == BuiltInLootTables.EMPTY) {
+                            result.add(anchor);
+                            return CompletableFuture.completedFuture(null);
+                        }
+                        return BlockDropDiscoverer.getAverageDrops(server.overworld(), block, work).thenAccept(drops ->
+                                result.add(new BlockAnchors(anchor.item(), anchor.value(), anchor.techLevel(), anchor.source(),
+                                        BlockDropEvaluator.evaluateDropValues(anchor.value(), drops), anchor.lootTableId())));
+                    }).thenApply(ignored -> List.copyOf(result));
+                });
+    }
+
+    private static List<BlockPlan> selectBlockAnchors(MinecraftServer server, WorldGenDiscoverer.DiscoveryResult worldgen,
                                                    BlockPlacementDiscoverer.DiscoveryResult placements,
                                                    GeneratorTerrainDiscoverer.DiscoveryResult terrain,
                                                    StructureBlockDiscoverer.DiscoveryResult structures) {
@@ -186,7 +273,7 @@ public final class EconomyBuilder {
             }
         });
         var blockValues = ChunkStandardEvaluator.calculateAnchorValues(oreVolumes, terrainSources.keySet());
-        List<BlockAnchors> blocks = new ArrayList<>();
+        List<BlockPlan> blocks = new ArrayList<>();
         for (var entry : blockValues.entrySet()) {
             Block block = entry.getKey();
             if (block.asItem() == Items.AIR || !TerrainClassifier.canAnchorTerrain(block.defaultBlockState())) continue;
@@ -194,13 +281,8 @@ public final class EconomyBuilder {
             String detail = String.join(";", isTerrain ? terrainSources.get(block) : oreFeatures.getOrDefault(block, Set.of()));
             AnchorSource source = new AnchorSource(isTerrain ? "terrain" : "worldgen",
                     detail.isEmpty() ? BuiltInRegistries.BLOCK.getKey(block).toString() : detail);
-            Map<Item, Double> drops = Map.of();
-            if (block.getLootTable() != BuiltInLootTables.EMPTY) {
-                var rawDrops = BlockDropDiscoverer.getAverageDrops(server.overworld(), block);
-                drops = BlockDropEvaluator.evaluateDropValues(entry.getValue(), rawDrops);
-            }
-            blocks.add(new BlockAnchors(block.asItem(), entry.getValue(),
-                    TierResolver.getBlockTechLevel(block.defaultBlockState()), source, drops, block.getLootTable().location()));
+            blocks.add(new BlockPlan(block, new BlockAnchors(block.asItem(), entry.getValue(),
+                    TierResolver.getBlockTechLevel(block.defaultBlockState()), source, Map.of(), block.getLootTable().location())));
         }
         return List.copyOf(blocks);
     }
@@ -211,7 +293,7 @@ public final class EconomyBuilder {
         }
     }
 
-    public static void logResult(EconomyInputs inputs, EconomyResult result) {
+    public static void logResult(EconomyResult result) {
         int industrialItems = (int) result.itemValues().values().stream().filter(ItemValuation::isBulkFarmable).count();
         LOGGER.info("Economy valuation completed in {} iterations.", result.iterations());
         LOGGER.info("Mapped Items: {} (Industrial: {}, Manual: {}) | Unknown Items: {}",
@@ -222,7 +304,6 @@ public final class EconomyBuilder {
         } else {
             LOGGER.info("All loaded recipes were successfully mapped!");
         }
-        logConfigDiscrepancies(inputs, result);
     }
 
     private static void collectConfiguredAnchors(List<? extends String> entries, boolean isTag,
@@ -255,54 +336,4 @@ public final class EconomyBuilder {
         }
     }
 
-    private static void logConfigDiscrepancies(EconomyInputs inputs, EconomyResult result) {
-        if (!LOGGER.isDebugEnabled()) return;
-
-        // 1. Audit Item Valuations
-        LOGGER.debug("=== Sweet Business: Config Override Audit ===");
-        result.itemValues().entrySet().stream()
-                .filter(entry -> entry.getValue().isConfigOverride())
-                .sorted((e1, e2) -> {
-                    String name1 = BuiltInRegistries.ITEM.getKey(e1.getKey()).toString();
-                    String name2 = BuiltInRegistries.ITEM.getKey(e2.getKey()).toString();
-                    return name1.compareTo(name2);
-                })
-                .forEach(entry -> {
-                    String itemName = BuiltInRegistries.ITEM.getKey(entry.getKey()).toString();
-                    ItemValuation valuation = entry.getValue();
-
-                    String costStr = valuation.calculatedCost() > 0.0 ?
-                            String.format("%.2f", valuation.calculatedCost()) : "BLIND SPOT (No Calculated Cost)";
-
-                    LOGGER.debug("Item: {} | Config Value: {} | Calculated Cost: {}",
-                            itemName,
-                            String.format("%.2f", valuation.value()),
-                            costStr);
-                });
-        LOGGER.debug("=============================================");
-
-        // 2. Audit Recipe Type Rules
-        LOGGER.debug("=== Sweet Business: Recipe Type Derivation Audit ===");
-        inputs.processing().rules().entrySet().stream()
-                .filter(entry -> {
-                    RecipeTypeDiscoverer.TierSource source = entry.getValue().source();
-                    return source == RecipeTypeDiscoverer.TierSource.NAMESPACE || source == RecipeTypeDiscoverer.TierSource.GLOBAL_DEFAULT;
-                })
-                .sorted((e1, e2) -> {
-                    String name1 = String.valueOf(BuiltInRegistries.RECIPE_TYPE.getKey(e1.getKey()));
-                    String name2 = String.valueOf(BuiltInRegistries.RECIPE_TYPE.getKey(e2.getKey()));
-                    return name1.compareTo(name2);
-                })
-                .forEach(entry -> {
-                    String typeName = String.valueOf(BuiltInRegistries.RECIPE_TYPE.getKey(entry.getKey()));
-                    RecipeTypeDiscoverer.RecipeTypeProperties props = entry.getValue();
-
-                    LOGGER.debug("Recipe Type: {} | Tier: {} | Source: {} | Matched Rule: {}",
-                            typeName,
-                            props.techTier(),
-                            props.source().name(),
-                            props.matchedRule());
-                });
-        LOGGER.debug("=====================================================");
-    }
 }

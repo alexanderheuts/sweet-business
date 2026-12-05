@@ -4,6 +4,7 @@ import com.holysweet.sweetbusiness.contract.Contract;
 import com.holysweet.sweetbusiness.contract.ContractGenerationService;
 import com.holysweet.sweetbusiness.contract.ContractRules;
 import com.holysweet.sweetbusiness.util.Constants;
+import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import net.minecraft.server.MinecraftServer;
 
 import java.util.Optional;
@@ -15,6 +16,7 @@ public final class ContractOfferManager {
 
     public static Optional<DailyContractOffers> getOffers(MinecraftServer server, UUID ledgerId) {
         requireServerThread(server);
+        if (ValuationEngine.getInstance().getEconomy().isEmpty()) return Optional.empty();
         long day = currentDay(server);
         var data = ContractOffersSavedData.get(server);
         var existing = data.find(ledgerId);
@@ -39,6 +41,7 @@ public final class ContractOfferManager {
     public static Optional<Contract> findOffer(MinecraftServer server, UUID ledgerId, long expectedDay,
                                                int tier, int slot, UUID expectedContractId) {
         requireServerThread(server);
+        if (ValuationEngine.getInstance().getEconomy().isEmpty()) return Optional.empty();
         if (expectedDay != currentDay(server) || !ContractRules.isValidTier(tier)
                 || slot < 0 || slot >= Constants.CONTRACT_OFFERS_PER_TIER) return Optional.empty();
         var data = ContractOffersSavedData.get(server);

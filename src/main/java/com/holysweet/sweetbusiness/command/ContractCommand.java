@@ -5,6 +5,8 @@ import com.holysweet.sweetbusiness.contract.ContractGenerationService;
 import com.holysweet.sweetbusiness.contract.DeliveryLine;
 import com.holysweet.sweetbusiness.item.ContractItem;
 import com.holysweet.sweetbusiness.util.Constants;
+import com.holysweet.sweetbusiness.valuation.ValuationEngine;
+import com.holysweet.sweetbusiness.valuation.build.EconomyBuildManager;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -42,6 +44,7 @@ public class ContractCommand {
         var source = context.getSource();
         var player = source.getPlayerOrException();
         int tier = IntegerArgumentType.getInteger(context, "tier");
+        if (!requireEconomy(source)) return 0;
 
         try {
             var contract = ContractGenerationService.generate(player, tier);
@@ -63,6 +66,7 @@ public class ContractCommand {
         var source = context.getSource();
         ServerPlayer player = EntityArgument.getPlayer(context, "player");
         int tier = IntegerArgumentType.getInteger(context, "tier");
+        if (!requireEconomy(source)) return 0;
 
         Contract contract;
         try {
@@ -93,6 +97,14 @@ public class ContractCommand {
         send(source, "Generated tier %d contract for %s%s", tier, player.getGameProfile().getName(),
                 dropped ? " (dropped at their feet: inventory full)." : ".");
         return Command.SINGLE_SUCCESS;
+    }
+
+    private static boolean requireEconomy(CommandSourceStack source) {
+        if (ValuationEngine.getInstance().getEconomy().isPresent()) return true;
+        String key = EconomyBuildManager.getInstance().isBuilding(source.getServer())
+                ? "message.sweetbusiness.economy.building" : "message.sweetbusiness.economy.unavailable";
+        source.sendFailure(Component.translatable(key));
+        return false;
     }
 
     private static void printContract(CommandSourceStack source, Contract contract) {

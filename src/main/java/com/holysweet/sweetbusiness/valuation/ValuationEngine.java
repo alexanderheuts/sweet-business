@@ -3,7 +3,7 @@ package com.holysweet.sweetbusiness.valuation;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
 import com.holysweet.sweetbusiness.evaluation.entity.EntityTierEvaluator.EntityTier;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorEntry;
-import net.minecraft.server.MinecraftServer;
+
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -61,13 +61,8 @@ public final class ValuationEngine {
         return current == null ? Map.of() : current.inputs().processing().rules();
     }
 
-    public void calculateEconomy(MinecraftServer server) {
-        EconomyInputs inputs = EconomyBuilder.prepare(server);
-        EconomyResult baseline = BaselineValuationCalculator.calculate(inputs, true);
-        ManufacturingCosts manufacturing = ManufacturingCostCalculator.calculatePerTier(inputs, true);
-        EconomyBuilder.logResult(inputs, baseline);
-        // Publish the complete inputs and result together; failed or isolated calculations cannot alter live values.
-        economy = new Economy(inputs, baseline, manufacturing);
+    public void publish(Economy completed) {
+        economy = completed;
     }
 
     public void clear() {

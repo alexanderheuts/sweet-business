@@ -1,6 +1,9 @@
 ### Local agent guidance ###
 /AGENTS.md
 
+### Local image generation prompts ###
+/art/branding/sweet-business-logo-prompt.txt
+
 ### Gradle and Minecraft development ###
 /.gradle/
 /build/

@@ -1,40 +1,43 @@
 package com.holysweet.sweetbusiness.valuation;
 
-import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator.CropEvaluation;
-import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidIngredientInput;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidOutput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.IngredientInput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemOutput;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidOutput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeOutput;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidIngredientInput;
-import com.holysweet.sweetbusiness.valuation.EconomyResult.FluidUse;
+import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator.CropEvaluation;
+import com.holysweet.sweetbusiness.util.CalculationCancellation;
+import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorSource;
-import com.holysweet.sweetbusiness.valuation.EconomyResult.SourceStep;
+import com.holysweet.sweetbusiness.valuation.EconomyResult.FluidUse;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.IngredientUse;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.ProductionPath;
+import com.holysweet.sweetbusiness.valuation.EconomyResult.SourceStep;
+import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator;
+import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator;
+import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
+import com.holysweet.sweetbusiness.valuation.recipe.BaselineMobAnchorResolver;
 import com.holysweet.sweetbusiness.valuation.renewable.CropValuator;
 import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator;
 import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator.TreeValue;
-import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator;
-import com.holysweet.sweetbusiness.valuation.recipe.BaselineMobAnchorResolver;
-import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator;
-import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
-import net.minecraft.world.level.material.Fluid;
-import net.neoforged.neoforge.fluids.FluidType;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.fluids.FluidType;
 
-import javax.annotation.Nullable;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-import java.util.List;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import javax.annotation.Nullable;
 
 /**
  * Shares anchor preparation and production math between the two route-selection policies.
@@ -199,6 +202,7 @@ final class ProductionValuationCalculator {
     private Set<Item> seedBlockAnchors() {
         Set<Item> worldgenAnchors = new HashSet<>();
         for (var block : inputs.blocks()) {
+            CalculationCancellation.check();
             if (!withinTier(block.techLevel())) continue;
             Item blockItem = block.item();
             if (blockItem != Items.AIR) {
@@ -215,6 +219,7 @@ final class ProductionValuationCalculator {
                 }
             }
             for (var drop : block.drops().entrySet()) {
+                CalculationCancellation.check();
                 Item item = drop.getKey();
                 double value = drop.getValue();
                 worldgenAnchors.add(item);
@@ -262,6 +267,7 @@ final class ProductionValuationCalculator {
 
     private void mergeRenewableValues(Map<Item, ItemValuation> candidates, Set<Item> anchors) {
         for (var entry : candidates.entrySet()) {
+            CalculationCancellation.check();
             Item item = entry.getKey();
             ItemValuation candidate = entry.getValue();
             if (!withinTier(candidate.techLevel())) continue;
@@ -318,11 +324,13 @@ final class ProductionValuationCalculator {
                 .filter(recipe -> withinTier(inputs.processing().properties(recipe.type()).techTier()))
                 .sorted(Comparator.comparing(recipe -> recipe.id().toString())).toList();
         while (changed && iteration < Constants.ENGINE_MAX_ITERATIONS) {
+            CalculationCancellation.check();
             changed = updateManufacturingHarvests(worldgenAnchors);
             changed |= updateBucketFilling();
             iteration++;
 
             for (RecipeInput recipe : recipes) {
+                CalculationCancellation.check();
                 // Seed multiplication must not repeatedly discount an already valued growing cycle.
                 if (seedRecipes.contains(recipe.id())) {
                     if (outputValuation(recipe.output()).value() > 0) continue;
@@ -342,6 +350,7 @@ final class ProductionValuationCalculator {
         preservedBaselineFluids = Set.copyOf(fluidValues.keySet());
         Set<Item> mobRoots = new HashSet<>();
         while (true) {
+            CalculationCancellation.check();
             Set<Item> additions = BaselineMobAnchorResolver.select(inputs, itemValues, fluidValues);
             if (additions.isEmpty()) {
                 // Structural reachability cannot guarantee a finite, usable price.
@@ -356,6 +365,7 @@ final class ProductionValuationCalculator {
                 additions = Set.of(fallback.get().getKey());
             }
             for (Item item : additions) {
+                CalculationCancellation.check();
                 var anchor = inputs.mobAnchors().get(item);
                 itemValues.put(item, anchor.valuation());
                 AnchorSource source = new AnchorSource("mob_loot", anchor.lootTableId().toString());
@@ -387,11 +397,13 @@ final class ProductionValuationCalculator {
         // Finalize one depth layer at a time. A shallow route can cost more than an
         // earlier-discovered deep route; downstream prices must never retain that old discount.
         for (baselineDepth = 1; baselineDepth <= maximumDepth; baselineDepth++) {
+            CalculationCancellation.check();
             ingredientValues = Map.copyOf(itemValues);
             ingredientFluids = Map.copyOf(fluidValues);
             boolean changed = updateBaselineHarvests();
             changed |= updateBucketFilling();
             for (RecipeInput recipe : recipes) {
+                CalculationCancellation.check();
                 changed |= updateRecipeManufacturingCost(recipe, renewableAnchors, Set.of());
             }
             // Later stages can depend on preserved items several steps deep, so
@@ -437,6 +449,7 @@ final class ProductionValuationCalculator {
         List<IngredientUse> selectedItems = new ArrayList<>();
         List<FluidUse> selectedFluids = new ArrayList<>();
         for (IngredientInput ingredient : recipe.ingredients()) {
+            CalculationCancellation.check();
             ItemValuation selected = findCheapestIngredientCost(ingredient, selectedItems, depthLimit);
             if (selected == null) return false;
             totalValue += selected.value();
@@ -445,6 +458,7 @@ final class ProductionValuationCalculator {
             bulk &= selected.isBulkFarmable();
         }
         for (FluidIngredientInput ingredient : recipe.fluidIngredients()) {
+            CalculationCancellation.check();
             ItemValuation selected = findCheapestFluidCost(ingredient, selectedFluids, depthLimit);
             if (selected == null) return false;
             totalValue += selected.value();
@@ -475,6 +489,7 @@ final class ProductionValuationCalculator {
     private int ingredientDepthLimit(RecipeInput recipe) {
         int limit = 0;
         for (var ingredient : recipe.ingredients()) {
+            CalculationCancellation.check();
             int minimum = ingredient.alternatives().stream()
                     .map(option -> ingredientValues.getOrDefault(option.item(), ItemValuation.UNKNOWN))
                     .filter(value -> usableIngredient(value, Integer.MAX_VALUE))
@@ -482,6 +497,7 @@ final class ProductionValuationCalculator {
             limit = Math.max(limit, minimum);
         }
         for (var ingredient : recipe.fluidIngredients()) {
+            CalculationCancellation.check();
             int minimum = ingredient.alternatives().stream()
                     .map(option -> ingredientFluids.get(option.fluid()))
                     .filter(java.util.Objects::nonNull).map(FluidValue::valuation)
@@ -611,6 +627,7 @@ final class ProductionValuationCalculator {
                 .sorted(Comparator.comparing(option -> BuiltInRegistries.ITEM.getKey(option.item()).toString())).toList();
 
         for (var option : alternatives) {
+            CalculationCancellation.check();
             Item item = option.item();
             ItemValuation valuation = ingredientValues.get(item);
 
@@ -678,10 +695,12 @@ final class ProductionValuationCalculator {
     private boolean updateManufacturingHarvests(Set<Item> anchors) {
         boolean changed = false;
         for (Item seed : inputs.crops().keySet().stream().sorted(Comparator.comparing(BuiltInRegistries.ITEM::getKey)).toList()) {
+            CalculationCancellation.check();
             var candidates = CropValuator.valueHarvests(Map.of(seed, inputs.crops().get(seed)), itemValues);
             changed |= mergeManufacturingHarvests(seed, "crop", candidates, anchors);
         }
         for (Item seed : inputs.trees().keySet().stream().sorted(Comparator.comparing(BuiltInRegistries.ITEM::getKey)).toList()) {
+            CalculationCancellation.check();
             var candidates = TreeValuator.valueHarvests(Map.of(seed, inputs.trees().get(seed)), inputs.treeSettings(), itemValues);
             Map<Item, ItemValuation> values = new HashMap<>();
             candidates.forEach((item, value) -> values.put(item, value.valuation()));
@@ -699,6 +718,7 @@ final class ProductionValuationCalculator {
                 List.of(new IngredientUse(seed, null, seedValue.value(), seedPath)));
         boolean changed = false;
         for (var entry : candidates.entrySet()) {
+            CalculationCancellation.check();
             Item item = entry.getKey();
             if (item == seed) continue;
             ItemValuation existing = itemValues.get(item);
@@ -721,10 +741,12 @@ final class ProductionValuationCalculator {
     private boolean updateBaselineHarvests() {
         boolean changed = false;
         for (Item seed : inputs.crops().keySet().stream().sorted(Comparator.comparing(BuiltInRegistries.ITEM::getKey)).toList()) {
+            CalculationCancellation.check();
             var candidates = CropValuator.valueHarvests(Map.of(seed, inputs.crops().get(seed)), ingredientValues);
             changed |= mergeBaselineHarvests(seed, "crop", candidates);
         }
         for (Item seed : inputs.trees().keySet().stream().sorted(Comparator.comparing(BuiltInRegistries.ITEM::getKey)).toList()) {
+            CalculationCancellation.check();
             var candidates = TreeValuator.valueHarvests(Map.of(seed, inputs.trees().get(seed)), inputs.treeSettings(), ingredientValues);
             Map<Item, ItemValuation> values = new HashMap<>();
             candidates.forEach((item, value) -> values.put(item, value.valuation()));
@@ -736,6 +758,7 @@ final class ProductionValuationCalculator {
     private boolean mergeBaselineHarvests(Item seed, String source, Map<Item, ItemValuation> candidates) {
         boolean changed = false;
         for (var entry : candidates.entrySet()) {
+            CalculationCancellation.check();
             Item item = entry.getKey();
             if (item == seed || fixedAnchors.contains(item)) continue;
             ItemValuation candidate = entry.getValue();

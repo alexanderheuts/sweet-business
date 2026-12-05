@@ -161,9 +161,13 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         graphics.drawString(font, Component.translatable("screen.sweetbusiness.terminal.paper"), 164, 47, TEXT_COLOR, false);
         graphics.drawString(font, Component.translatable("screen.sweetbusiness.terminal.output"), 164, 109, TEXT_COLOR, false);
         graphics.drawString(font, Component.translatable(menu.areOffersReady()
-                        ? "screen.sweetbusiness.terminal.refresh" : "screen.sweetbusiness.terminal.unavailable"),
+                        ? "screen.sweetbusiness.terminal.refresh" : unavailableMessage()),
                 16, 134, TEXT_COLOR, false);
         graphics.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, TEXT_COLOR, false);
+    }
+
+    private String unavailableMessage() {
+        return menu.isEconomyBuilding() ? "screen.sweetbusiness.terminal.building" : "screen.sweetbusiness.terminal.unavailable";
     }
 
     @Override
@@ -192,7 +196,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         }
         if (hoveredSlot != null && menu.isOfferSlot(hoveredSlot.index) && !hoveredSlot.hasItem()) {
             graphics.renderTooltip(font, Component.translatable(menu.areOffersReady()
-                    ? "screen.sweetbusiness.terminal.empty" : "screen.sweetbusiness.terminal.unavailable"), mouseX, mouseY);
+                    ? "screen.sweetbusiness.terminal.empty" : unavailableMessage()), mouseX, mouseY);
         }
     }
 }

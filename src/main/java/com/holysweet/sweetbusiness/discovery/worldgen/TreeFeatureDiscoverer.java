@@ -1,9 +1,12 @@
 package com.holysweet.sweetbusiness.discovery.worldgen;
 
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
+
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -11,9 +14,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.MangrovePropaguleBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration;
-import net.minecraft.world.level.levelgen.feature.TreeFeature;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+import net.minecraft.world.level.levelgen.feature.TreeFeature;
+import net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration;
 import net.minecraft.world.level.levelgen.feature.rootplacers.RootPlacer;
 import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
 import net.minecraft.world.level.levelgen.feature.treedecorators.TreeDecorator;
@@ -21,9 +24,10 @@ import net.minecraft.world.level.levelgen.feature.treedecorators.TreeDecorator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 public final class TreeFeatureDiscoverer {
 
@@ -55,11 +59,12 @@ public final class TreeFeatureDiscoverer {
         }
     }
 
-    public static DiscoveryResult discoverFeatures(RegistryAccess registries, Set<ResourceLocation> featureIds) {
+    public static CompletableFuture<DiscoveryResult> discoverFeatures(RegistryAccess registries, Set<ResourceLocation> featureIds,
+                                                                      DiscoveryWork work) {
         Map<ResourceLocation, TreeContents> trees = new HashMap<>();
         Map<ResourceLocation, Set<String>> failures = new HashMap<>();
         var registry = registries.registryOrThrow(Registries.CONFIGURED_FEATURE);
-        for (ResourceLocation id : featureIds) {
+        return work.forEach(featureIds, id -> work.submit("tree_feature", id + " | tree feature", () -> {
             Set<String> reasons = new HashSet<>();
             try {
                 var feature = registry.getOptional(id).orElseThrow(() -> new IllegalStateException("Missing tree feature: " + id));
@@ -70,8 +75,8 @@ public final class TreeFeatureDiscoverer {
                 reasons.add(describe(exception));
             }
             if (!reasons.isEmpty()) failures.put(id, reasons);
-        }
-        return new DiscoveryResult(trees, failures);
+            return null;
+        })).thenApply(ignored -> new DiscoveryResult(trees, failures));
     }
 
     public record TreeDiscovery(TreeContents contents, Set<String> failures) {

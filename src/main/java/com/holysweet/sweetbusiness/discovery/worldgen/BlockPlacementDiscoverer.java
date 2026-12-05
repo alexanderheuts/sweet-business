@@ -1,12 +1,13 @@
 package com.holysweet.sweetbusiness.discovery.worldgen;
 
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
+
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.feature.LakeFeature;
-import net.minecraft.world.level.levelgen.feature.configurations.SpringConfiguration;
 import net.minecraft.world.level.levelgen.feature.configurations.BlockPileConfiguration;
 import net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration;
 import net.minecraft.world.level.levelgen.feature.configurations.RandomBooleanFeatureConfiguration;
@@ -15,6 +16,7 @@ import net.minecraft.world.level.levelgen.feature.configurations.RandomPatchConf
 import net.minecraft.world.level.levelgen.feature.configurations.ReplaceBlockConfiguration;
 import net.minecraft.world.level.levelgen.feature.configurations.SimpleBlockConfiguration;
 import net.minecraft.world.level.levelgen.feature.configurations.SimpleRandomFeatureConfiguration;
+import net.minecraft.world.level.levelgen.feature.configurations.SpringConfiguration;
 import net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration;
 import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
@@ -26,6 +28,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 public final class BlockPlacementDiscoverer {
 
@@ -50,16 +53,19 @@ public final class BlockPlacementDiscoverer {
         }
     }
 
-    public static DiscoveryResult discoverBlocks(RegistryAccess registries, WorldGenDiscoverer.DiscoveryResult worldgen) {
+    public static CompletableFuture<DiscoveryResult> discoverBlocks(RegistryAccess registries,
+            WorldGenDiscoverer.DiscoveryResult worldgen, DiscoveryWork work) {
         Map<Block, Set<PlacementSource>> sources = new HashMap<>();
         Map<PlacedFeature, Set<String>> failures = new HashMap<>();
         // Traverse each biome feature separately so nested placements retain their original biome source.
-        worldgen.featureBiomes().forEach((root, biomes) -> {
-            FeatureDiscovery discovery = new FeatureDiscovery(registries, root, Set.copyOf(biomes), sources);
+        return work.forEach(worldgen.featureBiomes().entrySet(), entry -> work.submit("placed_feature",
+                String.valueOf(registries.registryOrThrow(Registries.PLACED_FEATURE).getKey(entry.getKey())), () -> {
+            var root = entry.getKey();
+            FeatureDiscovery discovery = new FeatureDiscovery(registries, root, Set.copyOf(entry.getValue()), sources);
             discovery.discover(root);
             if (!discovery.failures.isEmpty()) failures.put(root, discovery.failures);
-        });
-        return new DiscoveryResult(sources, failures);
+            return null;
+        })).thenApply(ignored -> new DiscoveryResult(sources, failures));
     }
 
     private static final class FeatureDiscovery {

@@ -1,8 +1,11 @@
 package com.holysweet.sweetbusiness.discovery.entity;
 
-import com.holysweet.sweetbusiness.util.Constants;
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
 import com.holysweet.sweetbusiness.discovery.simulation.EntityXpSimulator;
+import com.holysweet.sweetbusiness.util.Constants;
+
 import com.mojang.serialization.JsonOps;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -24,14 +27,15 @@ import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Drowned;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Vex;
-import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.level.storage.loot.LootTable;
 import net.neoforged.neoforge.common.Tags;
 
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 public final class EntityDiscoverer {
 
@@ -50,41 +54,50 @@ public final class EntityDiscoverer {
         }
     }
 
-    public static DiscoveryResult discoverEntities(MinecraftServer server) {
-        Set<EntityType<?>> overworldSpawns = findOverworldSpawns(server);
+    private record Inspection(Mob mob, EntityProperties properties) {}
+
+    public static CompletableFuture<DiscoveryResult> discoverEntities(MinecraftServer server, DiscoveryWork work) {
         Map<EntityType<?>, EntityProperties> properties = new HashMap<>();
         Map<EntityType<?>, String> failures = new HashMap<>();
+        return work.submit("overworld spawn lookup", () -> findOverworldSpawns(server)).thenCompose(spawns ->
+                work.forEach(BuiltInRegistries.ENTITY_TYPE, type -> {
+                    String id = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
+                    return work.submit("entity", id + " | entity inspection", () -> inspect(server, type, spawns, failures))
+                            .thenCompose(inspection -> {
+                                if (inspection == null) return CompletableFuture.completedFuture(null);
+                                return EntityXpSimulator.simulateMedianXp(inspection.mob(), server.overworld(),
+                                        Constants.MOB_XP_SIMULATION_ITERATIONS, work, id).thenAccept(xp -> {
+                                    EntityProperties facts = inspection.properties();
+                                    properties.put(type, new EntityProperties(facts.hostile(), facts.boss(),
+                                            facts.spawnsInOverworld(), facts.flying(), facts.swimming(), facts.maxHealth(),
+                                            xp, facts.hasLootTable(), facts.lootTableId(), facts.lootTable(), facts.hasSpawnEgg()));
+                                });
+                            }).exceptionally(exception -> {
+                                failures.put(type, DiscoveryWork.describeFailure(exception));
+                                return null;
+                            });
+                })).thenApply(ignored -> new DiscoveryResult(properties, failures));
+    }
 
-        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
-            if (type == EntityType.PLAYER) continue;
-            if (!DefaultAttributes.hasSupplier(type)) {
-                if (type.getCategory() != MobCategory.MISC) {
-                    failures.put(type, "No registered default attributes");
-                }
-                continue;
-            }
-
-            try {
-                // Construct for inspection only; never add the entity to the level or finalize its spawn.
-                var entity = type.create(server.overworld());
-                if (entity == null) {
-                    failures.put(type, "Entity factory returned null");
-                    continue;
-                }
-                if (!(entity instanceof Mob mob)) continue;
-
-                ResourceKey<LootTable> lootTableId = mob.getLootTable();
-                LootTable lootTable = server.reloadableRegistries().getLootTable(lootTableId);
-                properties.put(type, new EntityProperties(mob instanceof Enemy,
-                        type.is(Tags.EntityTypes.BOSSES), overworldSpawns.contains(type),
-                        isFlying(mob), isSwimming(mob), mob.getAttributeBaseValue(Attributes.MAX_HEALTH),
-                        EntityXpSimulator.simulateMedianXp(mob, server.overworld(), Constants.MOB_XP_SIMULATION_ITERATIONS), hasLootDefined(lootTable, server), lootTableId, lootTable,
-                        SpawnEggItem.byId(type) != null));
-            } catch (RuntimeException | LinkageError exception) {
-                failures.put(type, exception.getClass().getName() + ": " + exception.getMessage());
-            }
+    private static Inspection inspect(MinecraftServer server, EntityType<?> type, Set<EntityType<?>> spawns,
+                                      Map<EntityType<?>, String> failures) {
+        if (type == EntityType.PLAYER) return null;
+        if (!DefaultAttributes.hasSupplier(type)) {
+            if (type.getCategory() != MobCategory.MISC) failures.put(type, "No registered default attributes");
+            return null;
         }
-        return new DiscoveryResult(properties, failures);
+        // Construct for inspection only; never add the entity to the level or finalize its spawn.
+        var entity = type.create(server.overworld());
+        if (entity == null) {
+            failures.put(type, "Entity factory returned null");
+            return null;
+        }
+        if (!(entity instanceof Mob mob)) return null;
+        ResourceKey<LootTable> tableId = mob.getLootTable();
+        LootTable table = server.reloadableRegistries().getLootTable(tableId);
+        return new Inspection(mob, new EntityProperties(mob instanceof Enemy, type.is(Tags.EntityTypes.BOSSES),
+                spawns.contains(type), isFlying(mob), isSwimming(mob), mob.getAttributeBaseValue(Attributes.MAX_HEALTH),
+                0, hasLootDefined(table, server), tableId, table, SpawnEggItem.byId(type) != null));
     }
 
     private static boolean hasLootDefined(LootTable table, MinecraftServer server) {

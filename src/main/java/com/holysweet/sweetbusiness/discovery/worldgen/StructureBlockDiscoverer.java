@@ -1,10 +1,13 @@
 package com.holysweet.sweetbusiness.discovery.worldgen;
 
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -21,15 +24,17 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 public final class StructureBlockDiscoverer {
 
@@ -53,18 +58,17 @@ public final class StructureBlockDiscoverer {
     private record TemplateData(Set<BlockState> states, Set<ResourceLocation> childPools) {}
     private record PoolVisit(JsonElement reference, int depth, boolean fallback) {}
 
-    public static DiscoveryResult discoverBlocks(MinecraftServer server, List<ServerLevel> levels) {
+    public static CompletableFuture<DiscoveryResult> discoverBlocks(MinecraftServer server,
+            List<ServerLevel> levels, DiscoveryWork work) {
         Map<Block, Set<StructureSource>> sources = new HashMap<>();
         Map<ResourceLocation, Set<String>> failures = new HashMap<>();
         Map<ResourceLocation, TemplateData> templates = new HashMap<>();
-        Set<ResourceLocation> visited = new HashSet<>();
+        Map<ResourceLocation, Structure> available = new HashMap<>();
         if (!server.getWorldData().worldGenOptions().generateStructures()) {
-            return new DiscoveryResult(sources, failures);
+            return CompletableFuture.completedFuture(new DiscoveryResult(sources, failures));
         }
         var structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
-
-        // Use structure sets available to the loaded dimensions, not every registered template or pool.
-        for (var level : levels) {
+        return work.forEach(levels, level -> work.submit("dimension", level.dimension().location() + " | structure sets", () -> {
             var biomes = level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes();
             for (var set : level.getChunkSource().getGeneratorState().possibleStructureSets()) {
                 for (var entry : set.value().structures()) {
@@ -72,14 +76,16 @@ public final class StructureBlockDiscoverer {
                     Structure structure = entry.structure().value();
                     if (structure.biomes().stream().noneMatch(biomes::contains)) continue;
                     ResourceLocation id = structures.getKey(structure);
-                    if (id == null || !visited.add(id)) continue;
-                    StructureDiscovery discovery = new StructureDiscovery(server, id, sources, templates);
-                    discovery.discover(structure);
-                    if (!discovery.failures.isEmpty()) failures.put(id, discovery.failures);
+                    if (id != null) available.putIfAbsent(id, structure);
                 }
             }
-        }
-        return new DiscoveryResult(sources, failures);
+            return null;
+        })).thenCompose(ignored -> work.forEach(available.entrySet(), entry -> {
+            StructureDiscovery discovery = new StructureDiscovery(server, entry.getKey(), sources, templates);
+            return discovery.discover(entry.getValue(), work).thenAccept(unused -> {
+                if (!discovery.failures.isEmpty()) failures.put(entry.getKey(), discovery.failures);
+            });
+        })).thenApply(ignored -> new DiscoveryResult(sources, failures));
     }
 
     private static final class StructureDiscovery {
@@ -91,6 +97,8 @@ public final class StructureBlockDiscoverer {
         private final Set<String> failures = new HashSet<>();
         private final ArrayDeque<PoolVisit> pending = new ArrayDeque<>();
         private final Set<PoolVisit> visited = new HashSet<>();
+        private record ElementWork(String detail, Runnable action) {}
+        private final ArrayDeque<ElementWork> elements = new ArrayDeque<>();
         private int maxDepth;
 
         private StructureDiscovery(MinecraftServer server, ResourceLocation structureId,
@@ -102,30 +110,52 @@ public final class StructureBlockDiscoverer {
             this.templates = templates;
         }
 
-        private void discover(Structure structure) {
-            if (!(structure instanceof JigsawStructure)) {
-                failures.add("Unsupported non-jigsaw structure: " + structure.getClass().getName());
-                return;
-            }
-            try {
-                JsonObject definition = Structure.DIRECT_CODEC.encodeStart(ops, structure).getOrThrow().getAsJsonObject();
-                maxDepth = definition.get("size").getAsInt();
-                if (definition.has("pool_aliases") && !definition.getAsJsonArray("pool_aliases").isEmpty()) {
-                    failures.add("Pool aliases are not supported; aliased branches may be incomplete");
+        private CompletableFuture<Void> discover(Structure structure, DiscoveryWork work) {
+            return work.submit("structure", structureId + " | structure definition", () -> {
+                if (!(structure instanceof JigsawStructure)) {
+                    failures.add("Unsupported non-jigsaw structure: " + structure.getClass().getName());
+                    return null;
                 }
-                pending.add(new PoolVisit(definition.get("start_pool"), 0, false));
-                while (!pending.isEmpty()) {
-                    PoolVisit visit = pending.removeFirst();
-                    if (!visited.add(visit)) continue;
+                try {
+                    JsonObject definition = Structure.DIRECT_CODEC.encodeStart(ops, structure).getOrThrow().getAsJsonObject();
+                    maxDepth = definition.get("size").getAsInt();
+                    if (definition.has("pool_aliases") && !definition.getAsJsonArray("pool_aliases").isEmpty()) {
+                        failures.add("Pool aliases are not supported; aliased branches may be incomplete");
+                    }
+                    pending.add(new PoolVisit(definition.get("start_pool"), 0, false));
+                } catch (RuntimeException | LinkageError exception) {
+                    fail("Structure " + structureId, exception);
+                }
+                return null;
+            }).thenCompose(ignored -> discoverNext(work));
+        }
+
+        private CompletableFuture<Void> discoverNext(DiscoveryWork work) {
+            if (!elements.isEmpty()) {
+                ElementWork element = elements.removeFirst();
+                return work.submit("structure_element", structureId + " | " + element.detail(), () -> {
+                    try {
+                        element.action().run();
+                    } catch (RuntimeException | LinkageError exception) {
+                        fail(element.detail(), exception);
+                    }
+                    return null;
+                }).thenCompose(ignored -> discoverNext(work));
+            }
+            if (pending.isEmpty()) return CompletableFuture.completedFuture(null);
+            PoolVisit visit = pending.removeFirst();
+            String pool = referenceId(visit.reference()).map(ResourceLocation::toString)
+                    .orElse("inline pool at depth " + visit.depth());
+            return work.submit("structure_pool", structureId + " | pool " + pool, () -> {
+                if (visited.add(visit)) {
                     try {
                         discoverPool(visit);
                     } catch (RuntimeException | LinkageError exception) {
                         fail("Pool " + visit.reference(), exception);
                     }
                 }
-            } catch (RuntimeException | LinkageError exception) {
-                fail("Structure " + structureId, exception);
-            }
+                return null;
+            }).thenCompose(ignored -> discoverNext(work));
         }
 
         private void discoverPool(PoolVisit visit) {
@@ -146,14 +176,15 @@ public final class StructureBlockDiscoverer {
                 for (JsonElement element : definition.getAsJsonArray("elements")) {
                     JsonObject weighted = element.getAsJsonObject();
                     if (weighted.get("weight").getAsInt() <= 0) continue;
-                    try {
-                        discoverElement(weighted.getAsJsonObject("element"), poolId.orElse(null), visit.depth());
-                    } catch (RuntimeException | LinkageError exception) {
-                        fail("Element in pool " + poolId, exception);
-                    }
+                    JsonObject child = weighted.getAsJsonObject("element");
+                    String detail = child.has("location") ? child.get("location").getAsString()
+                            : child.get("element_type").getAsString();
+                    elements.add(new ElementWork("pool " + poolId + " | " + detail,
+                            () -> discoverElement(child, poolId.orElse(null), visit.depth())));
                 }
             }
-            pending.add(new PoolVisit(definition.get("fallback"), visit.depth(), true));
+            elements.add(new ElementWork("pool fallback " + poolId,
+                    () -> pending.add(new PoolVisit(definition.get("fallback"), visit.depth(), true))));
         }
 
         private void discoverElement(JsonObject element, @Nullable ResourceLocation poolId, int depth) {

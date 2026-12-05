@@ -1,5 +1,6 @@
 package com.holysweet.sweetbusiness.discovery.recipe;
 
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidIngredientInput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidOption;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidOutput;
@@ -7,6 +8,7 @@ import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.IngredientInput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.IngredientOption;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemOutput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeOutput;
+
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -18,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 public final class RecipeDiscoverer {
 
@@ -30,11 +33,11 @@ public final class RecipeDiscoverer {
         }
     }
 
-    public static DiscoveryResult discover(RecipeManager manager, HolderLookup.Provider registries,
-                                           List<RecipeAdapter> adapters) {
+    public static CompletableFuture<DiscoveryResult> discover(RecipeManager manager, HolderLookup.Provider registries,
+                                           List<RecipeAdapter> adapters, DiscoveryWork work) {
         List<RecipeInput> recipes = new ArrayList<>();
         Map<ResourceLocation, String> failures = new HashMap<>();
-        for (var holder : manager.getRecipes()) {
+        return work.forEach(manager.getRecipes(), holder -> work.submit("recipe", holder.id().toString(), () -> {
             try {
                 RecipeAdapter.Contents contents = null;
                 for (var adapter : adapters) {
@@ -47,7 +50,7 @@ public final class RecipeDiscoverer {
                 if (contents == null) {
                     var recipe = holder.value();
                     var output = recipe.getResultItem(registries);
-                    if (output.isEmpty()) continue;
+                    if (output.isEmpty()) return null;
                     var items = recipe.getIngredients().stream().filter(ingredient -> !ingredient.isEmpty())
                             .map(ingredient -> new SizedIngredient(ingredient, 1)).toList();
                     contents = new RecipeAdapter.Contents(items, List.of(), output, FluidStack.EMPTY);
@@ -92,7 +95,7 @@ public final class RecipeDiscoverer {
                 // Never fall back to item-only capture after a fluid adapter fails.
                 failures.put(holder.id(), exception.getClass().getName() + ": " + exception.getMessage());
             }
-        }
-        return new DiscoveryResult(recipes, failures);
+            return null;
+        })).thenApply(ignored -> new DiscoveryResult(recipes, failures));
     }
 }

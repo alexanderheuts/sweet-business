@@ -1,19 +1,21 @@
 package com.holysweet.sweetbusiness.discovery.block;
 
-import com.holysweet.sweetbusiness.util.Constants;
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
 import com.holysweet.sweetbusiness.discovery.simulation.BlockLootSimulator;
+import com.holysweet.sweetbusiness.util.Constants;
+
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.TallGrassBlock;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.storage.loot.LootTable;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 public final class GrassDropDiscoverer {
 
@@ -28,30 +30,26 @@ public final class GrassDropDiscoverer {
         }
     }
 
-    public static DiscoveryResult discoverDrops(ServerLevel level, Set<Block> generatedBlocks) {
-        Map<Block, Map<Item, Double>> expectedDrops = new HashMap<>();
+    public static CompletableFuture<DiscoveryResult> discoverDrops(ServerLevel level, Set<Block> generatedBlocks,
+                                                                   DiscoveryWork work) {
+        Map<Block, Map<Item, Double>> drops = new HashMap<>();
         Map<Block, String> failures = new HashMap<>();
-
-        for (Block block : generatedBlocks) {
-            if (!isGrass(block)) continue;
-
-            try {
-                expectedDrops.put(block, simulateDrops(level, block));
-            } catch (RuntimeException | LinkageError exception) {
-                failures.put(block, exception.getClass().getName() + ": " + exception.getMessage());
-            }
-        }
-        return new DiscoveryResult(expectedDrops, failures);
+        return work.forEach(generatedBlocks, block -> {
+            if (!isGrass(block)) return CompletableFuture.completedFuture(null);
+            String id = BuiltInRegistries.BLOCK.getKey(block).toString();
+            return work.submit(id + " | grass loot table", () ->
+                    level.getServer().reloadableRegistries().getLootTable(block.getLootTable()))
+                    .thenCompose(table -> BlockLootSimulator.simulate(level, table, block.defaultBlockState(),
+                            ItemStack.EMPTY, Constants.GRASS_LOOT_SIMULATION_ITERATIONS, work, id))
+                    .thenAccept(result -> drops.put(block, result)).exceptionally(exception -> {
+                        failures.put(block, DiscoveryWork.describeFailure(exception));
+                        return null;
+                    });
+        }).thenApply(ignored -> new DiscoveryResult(drops, failures));
     }
 
     private static boolean isGrass(Block block) {
         return block instanceof TallGrassBlock || block == Blocks.TALL_GRASS || block == Blocks.LARGE_FERN;
     }
 
-    private static Map<Item, Double> simulateDrops(ServerLevel level, Block block) {
-        // Double-height plants use their lower state so each plant is sampled once.
-        BlockState state = block.defaultBlockState();
-        LootTable table = level.getServer().reloadableRegistries().getLootTable(block.getLootTable());
-        return BlockLootSimulator.simulate(level, table, state, ItemStack.EMPTY, Constants.GRASS_LOOT_SIMULATION_ITERATIONS);
-    }
 }
