@@ -13,6 +13,7 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -28,6 +29,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.List;
 
 public final class StructureBlockDiscoverer {
 
@@ -51,7 +53,7 @@ public final class StructureBlockDiscoverer {
     private record TemplateData(Set<BlockState> states, Set<ResourceLocation> childPools) {}
     private record PoolVisit(JsonElement reference, int depth, boolean fallback) {}
 
-    public static DiscoveryResult discoverBlocks(MinecraftServer server) {
+    public static DiscoveryResult discoverBlocks(MinecraftServer server, List<ServerLevel> levels) {
         Map<Block, Set<StructureSource>> sources = new HashMap<>();
         Map<ResourceLocation, Set<String>> failures = new HashMap<>();
         Map<ResourceLocation, TemplateData> templates = new HashMap<>();
@@ -62,7 +64,7 @@ public final class StructureBlockDiscoverer {
         var structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
 
         // Use structure sets available to the loaded dimensions, not every registered template or pool.
-        for (var level : server.getAllLevels()) {
+        for (var level : levels) {
             var biomes = level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes();
             for (var set : level.getChunkSource().getGeneratorState().possibleStructureSets()) {
                 for (var entry : set.value().structures()) {

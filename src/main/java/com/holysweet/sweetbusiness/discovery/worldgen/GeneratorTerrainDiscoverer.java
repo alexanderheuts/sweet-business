@@ -1,7 +1,8 @@
 package com.holysweet.sweetbusiness.discovery.worldgen;
 
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
@@ -11,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.List;
 
 public final class GeneratorTerrainDiscoverer {
 
@@ -29,10 +31,10 @@ public final class GeneratorTerrainDiscoverer {
         }
     }
 
-    public static DiscoveryResult discoverTerrain(MinecraftServer server) {
+    public static DiscoveryResult discoverTerrain(RegistryAccess registries, List<ServerLevel> levels) {
         Map<Block, Set<TerrainSource>> sources = new HashMap<>();
         Map<ResourceLocation, Set<String>> failures = new HashMap<>();
-        for (var level : server.getAllLevels()) {
+        for (var level : levels) {
             ResourceLocation dimension = level.dimension().location();
             var generator = level.getChunkSource().getGenerator();
             try {
@@ -44,7 +46,7 @@ public final class GeneratorTerrainDiscoverer {
                         Set<ResourceLocation> biomes = new HashSet<>();
                         noise.getBiomeSource().possibleBiomes().forEach(biome ->
                                 biome.unwrapKey().ifPresent(key -> biomes.add(key.location())));
-                        var surface = SurfaceRuleDiscoverer.discover(server.registryAccess(), settings.surfaceRule(), biomes);
+                        var surface = SurfaceRuleDiscoverer.discover(registries, settings.surfaceRule(), biomes);
                         surface.states().forEach(state -> addSource(sources, state, dimension, "surface_rule"));
                         if (!surface.failures().isEmpty()) failures.put(dimension, surface.failures());
                     }

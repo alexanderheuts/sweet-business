@@ -38,6 +38,7 @@ import com.holysweet.sweetbusiness.valuation.worldgen.ChunkStandardEvaluator;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -70,10 +71,11 @@ public final class EconomyBuilder {
         collectConfiguredAnchors(ValuationConfig.BASE_TAGS.get(), true, configuredAnchors);
         collectConfiguredAnchors(ValuationConfig.BASE_ITEMS.get(), false, configuredAnchors);
 
-        var worldgen = WorldGenDiscoverer.discoverFeatures(server);
+        var worldgenLevels = selectWorldgenLevels(server);
+        var worldgen = WorldGenDiscoverer.discoverFeatures(server.registryAccess(), worldgenLevels);
         var placements = BlockPlacementDiscoverer.discoverBlocks(server.registryAccess(), worldgen);
-        var terrain = GeneratorTerrainDiscoverer.discoverTerrain(server);
-        var structures = StructureBlockDiscoverer.discoverBlocks(server);
+        var terrain = GeneratorTerrainDiscoverer.discoverTerrain(server.registryAccess(), worldgenLevels);
+        var structures = StructureBlockDiscoverer.discoverBlocks(server, worldgenLevels);
         Set<Block> generatedBlocks = new HashSet<>(terrain.sources().keySet());
         generatedBlocks.addAll(placements.sources().keySet());
         generatedBlocks.addAll(structures.sources().keySet());
@@ -111,6 +113,16 @@ public final class EconomyBuilder {
         return new EconomyInputs(configuredAnchors, blocks, crops, cropAnchors, trees, treeAnchors, treeSettings,
                 mobDrops.anchors(), mobDrops.sources(), entityTiers,
                 entityDiscovery.failures(), entityLoot.expectedDrops(), recipes, processing);
+    }
+
+    private static List<ServerLevel> selectWorldgenLevels(MinecraftServer server) {
+        Set<ResourceLocation> excludedDimensions = new HashSet<>();
+        ValuationConfig.EXCLUDED_DIMENSIONS.get().forEach(id -> excludedDimensions.add(ResourceLocation.parse(id)));
+        List<ServerLevel> levels = new ArrayList<>();
+        for (var level : server.getAllLevels()) {
+            if (!excludedDimensions.contains(level.dimension().location())) levels.add(level);
+        }
+        return List.copyOf(levels);
     }
 
     static ProcessingSettings captureProcessingSettings(Map<RecipeType<?>, RecipeTypeProperties> rules) {

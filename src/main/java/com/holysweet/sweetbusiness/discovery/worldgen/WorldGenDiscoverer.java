@@ -2,8 +2,9 @@ package com.holysweet.sweetbusiness.discovery.worldgen;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeGenerationSettings;
@@ -32,13 +33,13 @@ public final class WorldGenDiscoverer {
         }
     }
 
-    public static DiscoveryResult discoverFeatures(MinecraftServer server) {
-        var biomeRegistry = server.registryAccess().registryOrThrow(Registries.BIOME);
-        var featureRegistry = server.registryAccess().registryOrThrow(Registries.PLACED_FEATURE);
+    public static DiscoveryResult discoverFeatures(RegistryAccess registries, List<ServerLevel> levels) {
+        var biomeRegistry = registries.registryOrThrow(Registries.BIOME);
+        var featureRegistry = registries.registryOrThrow(Registries.PLACED_FEATURE);
         Map<PlacedFeature, List<ResourceLocation>> featureBiomes = new HashMap<>();
         Map<ResourceLocation, Set<String>> failures = new HashMap<>();
         int totalBiomes = 0;
-        for (var level : server.getAllLevels()) {
+        for (var level : levels) {
             ResourceLocation dimension = level.dimension().location();
             ChunkGenerator generator = level.getChunkSource().getGenerator();
             try {

@@ -2,6 +2,7 @@ package com.holysweet.sweetbusiness.config;
 
 import com.holysweet.sweetbusiness.util.Constants;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.HashMap;
 import java.util.List;
@@ -16,6 +17,7 @@ public final class ValuationConfig {
     public static final ModConfigSpec.DoubleValue TREE_WOOD_BASELINE;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> BASE_ITEMS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> BASE_TAGS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> EXCLUDED_DIMENSIONS;
     public static final ModConfigSpec.DoubleValue BASE_PROCESSING_BONUS;
     public static final ModConfigSpec.DoubleValue MANUAL_PROCESSING_BONUS;
     public static final Map<Integer, ModConfigSpec.DoubleValue> TIER_PROCESSING_BONUSES;
@@ -126,6 +128,16 @@ public final class ValuationConfig {
 
         builder.pop();
 
+        builder.push("worldgen");
+        EXCLUDED_DIMENSIONS = builder
+                .comment("Dimension IDs excluded from natural worldgen source discovery.",
+                        "Applies to terrain, features, structures, and their crop/tree/grass source evidence.",
+                        "Does not exclude items, recipes, mob loot, or explicit config anchors.",
+                        "Example: [\"minecraft:the_nether\", \"minecraft:the_end\"]")
+                .defineListAllowEmpty("excludedDimensions", List.of(), () -> "minecraft:the_nether",
+                        ValuationConfig::validateDimensionId);
+        builder.pop();
+
         builder.comment("Percentage markups added together for each recipe's processing step.")
                 .push("processing_tax");
 
@@ -155,6 +167,12 @@ public final class ValuationConfig {
         builder.pop();
 
         SPEC = builder.build();
+    }
+
+    private static boolean validateDimensionId(Object value) {
+        if (!(value instanceof String id)) return false;
+        int separator = id.indexOf(':');
+        return separator > 0 && separator < id.length() - 1 && ResourceLocation.tryParse(id) != null;
     }
 
     private static boolean validateAnchorEntry(Object obj) {
