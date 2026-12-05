@@ -61,19 +61,9 @@ public final class ValuationConfig {
                         "Format: 'namespace:item_id=value;techLevel' (Tech level is optional, defaults to 1)")
                 .defineList("baseItems",
                         () -> List.of(
-                                // Earth & Minerals
+                                // Sources not yet covered by discovery
                                 "minecraft:obsidian=0.5",
                                 "minecraft:amethyst_shard=1.0;2",
-                                "minecraft:snowball=0.1",
-                                "minecraft:glowstone_dust=0.5;2",
-
-                                // Dimension Terrain
-                                "minecraft:netherrack=0.1",
-                                "minecraft:end_stone=0.1",
-                                "minecraft:soul_soil=0.1",
-                                "minecraft:basalt=0.1",
-
-                                // Agriculture & Forage
                                 "minecraft:kelp=0.1",
                                 "minecraft:sugar_cane=0.1",
                                 "minecraft:bamboo=0.1",
@@ -81,40 +71,28 @@ public final class ValuationConfig {
                                 "minecraft:sweet_berries=0.1",
                                 "minecraft:pumpkin_seeds=0.1",
                                 "minecraft:melon_seeds=0.1",
-                                "minecraft:beetroot_seeds=0.1",
                                 "minecraft:red_mushroom=0.1",
                                 "minecraft:brown_mushroom=0.1",
-                                "minecraft:carrot=0.1",
-                                "minecraft:potato=0.1",
                                 "minecraft:nether_wart=0.1",
-                                "minecraft:apple=0.1",
                                 "minecraft:cactus=0.1",
                                 "minecraft:chorus_fruit=0.5;3",
-
-                                // Animal & Mob Drops
                                 "minecraft:egg=0.5",
                                 "minecraft:honeycomb=0.5",
-                                "minecraft:feather=0.5;2",
-                                "minecraft:leather=0.5;2",
-                                "minecraft:bone=0.5;2",
-                                "minecraft:rotten_flesh=0.5;2",
-                                "minecraft:string=0.5;2",
-                                "minecraft:spider_eye=0.5;2",
-                                "minecraft:gunpowder=0.5;2",
-                                "minecraft:slime_ball=0.5;2",
-                                "minecraft:ink_sac=0.5;2",
-                                "minecraft:glow_ink_sac=0.5;2",
+                                "minecraft:nether_star=50.0;5",
 
-                                // Gated & High-Tech Drops
-                                "minecraft:phantom_membrane=2.0;3",
-                                "minecraft:prismarine_shard=2.0;3",
-                                "minecraft:prismarine_crystals=2.0;3",
-                                "minecraft:ender_pearl=3.0;3",
-                                "minecraft:blaze_rod=3.0;3",
-                                "minecraft:breeze_rod=3.0;2",
-                                "minecraft:shulker_shell=5.0;3",
-                                "minecraft:ghast_tear=5.0;4",
-                                "minecraft:nether_star=50.0;5"
+                                // Stripping and Nether fungus growth are not discovered yet
+                                "minecraft:stripped_acacia_log=0.1",
+                                "minecraft:stripped_birch_log=0.1",
+                                "minecraft:stripped_cherry_log=0.1",
+                                "minecraft:stripped_dark_oak_log=0.1",
+                                "minecraft:stripped_jungle_log=0.1",
+                                "minecraft:stripped_mangrove_log=0.1",
+                                "minecraft:stripped_oak_log=0.1",
+                                "minecraft:stripped_spruce_log=0.1",
+                                "minecraft:crimson_stem=0.1",
+                                "minecraft:stripped_crimson_stem=0.1",
+                                "minecraft:warped_stem=0.1",
+                                "minecraft:stripped_warped_stem=0.1"
                         ),
                         () -> "",
                         ValuationConfig::validateAnchorEntry);
@@ -122,11 +100,8 @@ public final class ValuationConfig {
         BASE_TAGS = builder
                 .comment("Define base tags, starting values, and optional tech levels.",
                         "Format: 'namespace:tag_id=value;techLevel' (Do NOT use the # prefix)")
-                .defineList("baseTags",
-                        () -> List.of(
-                                "minecraft:logs=0.1"
-                        ),
-                        () -> "",
+                .defineListAllowEmpty("baseTags", List.of(),
+                        () -> "minecraft:logs=0.1",
                         ValuationConfig::validateAnchorEntry);
 
         builder.pop();
