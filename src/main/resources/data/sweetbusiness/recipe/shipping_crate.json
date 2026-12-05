@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "PHP",
+    "PTP",
+    "PPP"
+  ],
+  "key": {
+    "P": {
+      "tag": "minecraft:planks"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    },
+    "T": {
+      "item": "sweetbusiness:contract_terminal_1"
+    }
+  },
+  "result": {
+    "id": "sweetbusiness:shipping_crate",
+    "count": 1
+  }
+}

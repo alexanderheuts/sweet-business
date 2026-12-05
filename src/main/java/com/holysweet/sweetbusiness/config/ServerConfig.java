@@ -33,7 +33,8 @@ public final class ServerConfig {
                                 "sweetbusiness:contract_terminal_2",
                                 "sweetbusiness:contract_terminal_3",
                                 "sweetbusiness:contract_terminal_4",
-                                "sweetbusiness:contract_terminal_5"),
+                                "sweetbusiness:contract_terminal_5",
+                                "sweetbusiness:shipping_crate"),
                         () -> "minecraft:diamond", ServerConfig::validateItemId);
         builder.pop();
 

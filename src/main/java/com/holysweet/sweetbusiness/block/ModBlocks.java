@@ -21,6 +21,8 @@ public final class ModBlocks {
 
     public static final List<DeferredBlock<TerminalBlock>> TERMINALS = List.of(CONTRACT_TERMINAL_1,
             CONTRACT_TERMINAL_2, CONTRACT_TERMINAL_3, CONTRACT_TERMINAL_4, CONTRACT_TERMINAL_5);
+    public static final DeferredBlock<ShippingCrateBlock> SHIPPING_CRATE = BLOCKS.registerBlock("shipping_crate",
+            ShippingCrateBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.5F, 6.0F).sound(SoundType.WOOD));
 
     private ModBlocks() {}
 

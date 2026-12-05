@@ -8,17 +8,18 @@ import net.minecraft.world.item.ItemStack;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 
 public final class InventoryContractDelivery {
 
     private InventoryContractDelivery() {}
 
     public static ContractManager.DeliveryResult deliver(Contract contract, Inventory inventory, ItemStack contractStack) {
-        Map<ResourceLocation, ItemStack> requestedItems = new HashMap<>();
+        Set<ResourceLocation> requestedItems = new HashSet<>();
         for (DeliveryLine line : contract.lines()) {
             if (line.isComplete()) continue;
-            BuiltInRegistries.ITEM.getOptional(line.itemId()).ifPresent(item ->
-                    requestedItems.put(line.itemId(), item.getDefaultInstance()));
+            requestedItems.add(line.itemId());
         }
 
         Map<Integer, ResourceLocation> matchingSlots = new LinkedHashMap<>();
@@ -28,8 +29,7 @@ public final class InventoryContractDelivery {
             ItemStack stack = inventory.items.get(slot);
             if (stack.isEmpty() || stack == contractStack) continue;
             ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
-            ItemStack requested = requestedItems.get(itemId);
-            if (requested != null && ItemStack.isSameItemSameComponents(stack, requested)) {
+            if (requestedItems.contains(itemId) && DeliveryItems.isUnmodified(stack)) {
                 matchingSlots.put(slot, itemId);
                 offeredItems.merge(itemId, stack.getCount(), Integer::sum);
             }

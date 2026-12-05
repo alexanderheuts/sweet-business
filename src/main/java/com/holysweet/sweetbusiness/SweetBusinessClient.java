@@ -2,6 +2,7 @@ package com.holysweet.sweetbusiness;
 
 import com.holysweet.sweetbusiness.item.ContractItem;
 import com.holysweet.sweetbusiness.client.TerminalScreen;
+import com.holysweet.sweetbusiness.client.ShippingCrateScreen;
 import com.holysweet.sweetbusiness.menu.ModMenus;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
@@ -33,6 +34,7 @@ public class SweetBusinessClient {
 
     private static void registerScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenus.CONTRACT_TERMINAL.get(), TerminalScreen::new);
+        event.register(ModMenus.SHIPPING_CRATE.get(), ShippingCrateScreen::new);
     }
 
     @SubscribeEvent

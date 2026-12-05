@@ -18,12 +18,14 @@ public final class ModItems {
             ContractItem::new, new Item.Properties().stacksTo(1));
     public static final List<DeferredItem<BlockItem>> TERMINALS = ModBlocks.TERMINALS.stream()
             .map(ITEMS::registerSimpleBlockItem).toList();
+    public static final DeferredItem<BlockItem> SHIPPING_CRATE = ITEMS.registerSimpleBlockItem(ModBlocks.SHIPPING_CRATE);
 
     private ModItems() {}
 
     public static void addToCreativeTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey().equals(CreativeModeTabs.FUNCTIONAL_BLOCKS)) {
             TERMINALS.forEach(terminal -> event.accept(terminal.get()));
+            event.accept(SHIPPING_CRATE.get());
         }
     }
 }

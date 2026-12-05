@@ -38,5 +38,8 @@
   "message.sweetbusiness.terminal.missing_paper": "Add paper before printing.",
   "message.sweetbusiness.terminal.output_occupied": "Take the finished contract before printing another.",
   "message.sweetbusiness.terminal.stale_offer": "That offer is no longer available. Select another contract.",
-  "message.sweetbusiness.terminal.busy": "This terminal is already printing."
+  "message.sweetbusiness.terminal.busy": "This terminal is already printing.",
+  "block.sweetbusiness.shipping_crate": "Shipping Crate",
+  "screen.sweetbusiness.shipping_crate.contract": "Contract",
+  "screen.sweetbusiness.shipping_crate.delivery": "Use automation to deliver items."
 }

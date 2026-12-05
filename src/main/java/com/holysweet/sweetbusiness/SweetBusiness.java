@@ -33,6 +33,7 @@ public class SweetBusiness {
         ModItems.ITEMS.register(modEventBus);
         modEventBus.addListener(ModItems::addToCreativeTab);
         modEventBus.addListener(PrintTerminalPayload::register);
+        modEventBus.addListener(ModBlockEntities::registerCapabilities);
 
         NeoForge.EVENT_BUS.register(new ServerEventHandler());
         NeoForge.EVENT_BUS.register(new LedgerEventHandler());
