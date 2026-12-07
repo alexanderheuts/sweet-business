@@ -1,5 +1,6 @@
 package com.holysweet.sweetbusiness.evaluation.recipe;
 
+import com.holysweet.sweetbusiness.discovery.recipe.ProcessingRoute;
 import com.holysweet.sweetbusiness.discovery.recipe.ProcessingRoute.Heat;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeKey;
@@ -7,6 +8,7 @@ import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeT
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.TierSource;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.List;
 import java.util.Map;
 
 public final class ProcessingRouteEvaluator {
@@ -30,16 +32,29 @@ public final class ProcessingRouteEvaluator {
     }
 
     public static RecipeTypeProperties evaluate(RecipeInput recipe, RecipeTypeProperties base, Settings settings) {
-        if (!recipe.route().id().getNamespace().equals(settings.routeNamespace())) return base;
-        var override = settings.routeOverrides().get(recipe.key());
-        if (override == null) override = settings.recipeOverrides().get(recipe.id());
+        return evaluate(recipe.key(), recipe.route(), base, settings);
+    }
+
+    public static RecipeTypeProperties evaluate(RecipeKey key, ProcessingRoute route, RecipeTypeProperties base, Settings settings) {
+        if (!route.id().getNamespace().equals(settings.routeNamespace())) return base;
+        var override = settings.routeOverrides().get(key);
+        if (override == null) override = settings.recipeOverrides().get(key.recipe());
         if (override != null) return override;
 
-        var properties = settings.routeDefaults().getOrDefault(recipe.route().id(), base);
-        int minimum = settings.heatMinimums().getOrDefault(recipe.route().heat(), 1);
+        var properties = settings.routeDefaults().getOrDefault(route.id(), base);
+        int minimum = settings.heatMinimums().getOrDefault(route.heat(), 1);
         if (minimum <= properties.techTier()) return properties;
         return new RecipeTypeProperties(minimum, TierSource.INTEGRATION,
                 properties.matchedRule() + "; " + settings.heatRulePrefix()
-                        + recipe.route().heat().name().toLowerCase(java.util.Locale.ROOT), properties.isManual());
+                        + route.heat().name().toLowerCase(java.util.Locale.ROOT), properties.isManual());
+    }
+
+    public static RecipeTypeProperties assembly(RecipeInput recipe, List<RecipeTypeProperties> steps, Settings settings) {
+        var override = settings.routeOverrides().get(recipe.key());
+        if (override == null) override = settings.recipeOverrides().get(recipe.id());
+        if (override != null) return override;
+        int tier = steps.stream().mapToInt(RecipeTypeProperties::techTier).max().orElseThrow();
+        boolean manual = steps.stream().anyMatch(RecipeTypeProperties::isManual);
+        return new RecipeTypeProperties(tier, TierSource.INTEGRATION, "Highest assembly step tier", manual);
     }
 }

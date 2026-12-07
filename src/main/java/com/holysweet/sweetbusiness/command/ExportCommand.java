@@ -8,6 +8,7 @@ import com.holysweet.sweetbusiness.export.report.EconomyBuildReport;
 import com.holysweet.sweetbusiness.export.report.FluidReport;
 import com.holysweet.sweetbusiness.export.report.RecipeDiscoveryReport;
 import com.holysweet.sweetbusiness.export.report.RecipeOutputReport;
+import com.holysweet.sweetbusiness.export.report.RecipeAssemblyReport;
 import com.holysweet.sweetbusiness.export.report.UnresolvedReport;
 import com.holysweet.sweetbusiness.export.report.ValuationReport;
 
@@ -39,7 +40,7 @@ public final class ExportCommand {
     public static LiteralArgumentBuilder<CommandSourceStack> register() {
         return register(List.of(new AnchorReport(), new ValuationReport(), new UnresolvedReport(),
                 new BaremetalUnresolvedReport(), new FluidReport(), new RecipeDiscoveryReport(), new RecipeOutputReport(),
-                new EconomyBuildReport()));
+                new RecipeAssemblyReport(), new EconomyBuildReport()));
     }
 
     public static LiteralArgumentBuilder<CommandSourceStack> register(List<ExportReport> reports) {

@@ -10,6 +10,8 @@ import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator.CropEvalua
 import com.holysweet.sweetbusiness.util.CalculationCancellation;
 import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorSource;
+import com.holysweet.sweetbusiness.valuation.EconomyResult.AssemblyTrace;
+import com.holysweet.sweetbusiness.valuation.EconomyResult.AssemblyOperation;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.FluidUse;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.IngredientUse;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.ProductionPath;
@@ -125,6 +127,7 @@ final class ProductionValuationCalculator {
                 }
             });
         }
+        excludeTransitionalItems();
         if (shortestPath) {
             fixedAnchors = Set.copyOf(itemValues.keySet());
             itemValues.forEach((item, value) -> {
@@ -136,6 +139,7 @@ final class ProductionValuationCalculator {
         anchorSources.forEach((item, source) -> sourceSteps.put(item,
                 new SourceStep(source.type(), source.detail(), 1, 0, List.of())));
         inheritLowerTier();
+        excludeTransitionalItems();
         Set<Item> renewableAnchors = new HashSet<>();
         inputs.naturalCropAnchors().forEach((item, value) -> {
             if (withinTier(value.techLevel())) renewableAnchors.add(item);
@@ -148,7 +152,14 @@ final class ProductionValuationCalculator {
         int unresolved = (int) inputs.recipes().stream()
                 .filter(recipe -> recipe.outputs().stream().anyMatch(output -> !outputValuation(output).isKnown()))
                 .map(RecipeInput::id).distinct().count();
+        excludeTransitionalItems();
         return new EconomyResult(itemValues, anchorSources, sourceSteps, fluidValues, iterations, unresolved);
+    }
+
+    private void excludeTransitionalItems() {
+        itemValues.keySet().removeAll(inputs.excludedItems());
+        anchorSources.keySet().removeAll(inputs.excludedItems());
+        sourceSteps.keySet().removeAll(inputs.excludedItems());
     }
 
     private boolean withinTier(int tier) {
@@ -358,6 +369,7 @@ final class ProductionValuationCalculator {
                 // Structural reachability cannot guarantee a finite, usable price.
                 // Keep a valid acquisition fallback if numerical valuation still cannot resolve it.
                 var fallback = inputs.mobAnchors().entrySet().stream()
+                        .filter(entry -> !inputs.excludedItems().contains(entry.getKey()))
                         .filter(entry -> !itemValues.getOrDefault(entry.getKey(), ItemValuation.UNKNOWN).isKnown())
                         .filter(entry -> BaselineMobAnchorResolver.isAcquisitionValue(entry.getValue().valuation()))
                         .min(Comparator.<Map.Entry<Item, EntityDropEvaluator.DropAnchor>>
@@ -395,7 +407,11 @@ final class ProductionValuationCalculator {
         int existingDepth = itemValues.values().stream().mapToInt(ItemValuation::depth).max().orElse(0);
         existingDepth = Math.max(existingDepth, fluidValues.values().stream()
                 .mapToInt(value -> value.valuation().depth()).max().orElse(0));
-        int maximumDepth = existingDepth + recipes.size() + inputs.crops().size() + inputs.trees().size() + 1;
+        int longestAssembly = recipes.stream().filter(recipe -> recipe.assembly() != null)
+                .mapToInt(recipe -> recipe.assembly().operations()).max().orElse(1);
+        int maximumDepth = existingDepth + recipes.stream().mapToInt(recipe -> recipe.assembly() == null
+                ? 1 : recipe.assembly().operations()).sum() + inputs.crops().size() + inputs.trees().size() + 1;
+        int lastChangedDepth = existingDepth;
         // Finalize one depth layer at a time. A shallow route can cost more than an
         // earlier-discovered deep route; downstream prices must never retain that old discount.
         for (baselineDepth = 1; baselineDepth <= maximumDepth; baselineDepth++) {
@@ -410,7 +426,9 @@ final class ProductionValuationCalculator {
             }
             // Later stages can depend on preserved items several steps deep, so
             // an empty shallow layer does not necessarily mean discovery is finished.
-            if (!changed && baselineDepth > existingDepth) return baselineDepth;
+            if (changed) lastChangedDepth = Math.max(lastChangedDepth, baselineDepth);
+            // An assembly can bridge several empty depth layers without exposing its workpiece.
+            if (!changed && baselineDepth >= lastChangedDepth + longestAssembly) return baselineDepth;
         }
         return maximumDepth;
     }
@@ -427,6 +445,7 @@ final class ProductionValuationCalculator {
     private boolean canUpdateOutput(RecipeOutput output, Set<Item> renewableAnchors) {
         ItemValuation current = outputValuation(output);
         if (output instanceof ItemOutput item) {
+            if (inputs.excludedItems().contains(item.item())) return false;
             if (shortestPath && preservedBaselineItems.contains(item.item())) return false;
             if (shortestPath && fixedAnchors.contains(item.item()) && !current.isConfigOverride()) return false;
             if (renewableAnchors.contains(item.item()) && current.isKnown() && !current.isConfigOverride()) return false;
@@ -448,53 +467,112 @@ final class ProductionValuationCalculator {
         var properties = inputs.processing().properties(recipe);
         if (!withinTier(properties.techTier())) return false;
 
-        int depthLimit = shortestPath ? ingredientDepthLimit(recipe) : Integer.MAX_VALUE;
-        double totalValue = 0;
-        int depth = 0;
-        int tier = properties.techTier();
-        boolean bulk = !properties.isManual();
-        List<IngredientUse> selectedItems = new ArrayList<>();
-        List<FluidUse> selectedFluids = new ArrayList<>();
-        for (IngredientInput ingredient : recipe.ingredients()) {
-            CalculationCancellation.check();
-            ItemValuation selected = findCheapestIngredientCost(ingredient, selectedItems, depthLimit);
-            if (selected == null) return false;
-            totalValue += selected.value();
-            depth = Math.max(depth, selected.depth());
-            tier = Math.max(tier, selected.techLevel());
-            bulk &= selected.isBulkFarmable();
-        }
-        for (FluidIngredientInput ingredient : recipe.fluidIngredients()) {
-            CalculationCancellation.check();
-            ItemValuation selected = findCheapestFluidCost(ingredient, selectedFluids, depthLimit);
-            if (selected == null) return false;
-            totalValue += selected.value();
-            depth = Math.max(depth, selected.depth());
-            tier = Math.max(tier, selected.techLevel());
-            bulk &= selected.isBulkFarmable();
-        }
-        if (!ValueMath.isUsable(totalValue)) return false;
-        var tax = inputs.processing().tax(recipe);
-        // Every distinct output gets one share, including outputs whose existing anchor stays fixed.
-        double share = tax.calculateUnitValue(totalValue, recipe.outputs().size());
+        var assembly = recipe.assembly();
+        RecipeCost cost = assembly == null ? ordinaryCost(recipe) : assemblyCost(recipe, assembly);
+        if (cost == null || !ValueMath.isUsable(cost.value())) return false;
+        if (shortestPath && cost.depth() != baselineDepth) return false;
+        // Every distinct final output gets one share, including outputs whose anchor stays fixed.
+        double share = cost.value() / recipe.outputs().size();
         boolean changed = false;
         for (RecipeOutput output : recipe.outputs()) {
             CalculationCancellation.check();
             if (!canUpdateOutput(output, renewableAnchors)) continue;
             double value = share / output.units();
             if (!ValueMath.isUsable(value)) continue;
-            boolean outputBulk = bulk || !shortestPath && output instanceof ItemOutput item
+            boolean outputBulk = cost.bulk() || !shortestPath && output instanceof ItemOutput item
                     && bulkRenewableItems.contains(item.item());
-            ItemValuation candidate = new ItemValuation(value, depth + 1, tier, outputBulk);
+            ItemValuation candidate = new ItemValuation(value, cost.depth(), Math.max(properties.techTier(), cost.tier()), outputBulk);
             SourceStep step = new SourceStep("recipe", recipe.id().toString(), output.amount(),
-                    tax.totalPercentage(), selectedItems, selectedFluids, recipe.outputs().size(),
-                    new RecipeProcessing(recipe.route(), properties));
+                    cost.markup(), cost.items(), cost.fluids(), recipe.outputs().size(),
+                    new RecipeProcessing(recipe.route(), properties), cost.assembly());
             changed |= switch (output) {
                 case ItemOutput item -> updateProductionValue(item.item(), candidate, step, itemValues.get(item.item()));
                 case FluidOutput fluid -> updateFluidValue(fluid.fluid(), candidate, step);
             };
         }
         return changed;
+    }
+
+    private record RecipeCost(double value, int depth, int tier, boolean bulk, double markup,
+                              List<IngredientUse> items, List<FluidUse> fluids, @Nullable AssemblyTrace assembly) {}
+
+    private RecipeCost selectInputs(List<IngredientInput> items, List<FluidIngredientInput> fluids, int depthLimit) {
+        if (depthLimit < 0) return null;
+        double value = 0;
+        int depth = 0;
+        int tier = Constants.MIN_CONTRACT_TIER;
+        boolean bulk = true;
+        List<IngredientUse> selectedItems = new ArrayList<>();
+        List<FluidUse> selectedFluids = new ArrayList<>();
+        for (var ingredient : items) {
+            CalculationCancellation.check();
+            var selected = findCheapestIngredientCost(ingredient, selectedItems, depthLimit);
+            if (selected == null) return null;
+            value += selected.value();
+            depth = Math.max(depth, selected.depth());
+            tier = Math.max(tier, selected.techLevel());
+            bulk &= selected.isBulkFarmable();
+        }
+        for (var ingredient : fluids) {
+            CalculationCancellation.check();
+            var selected = findCheapestFluidCost(ingredient, selectedFluids, depthLimit);
+            if (selected == null) return null;
+            value += selected.value();
+            depth = Math.max(depth, selected.depth());
+            tier = Math.max(tier, selected.techLevel());
+            bulk &= selected.isBulkFarmable();
+        }
+        return new RecipeCost(value, depth, tier, bulk, 0, selectedItems, selectedFluids, null);
+    }
+
+    private RecipeCost ordinaryCost(RecipeInput recipe) {
+        var selected = selectInputs(recipe.ingredients(), recipe.fluidIngredients(),
+                shortestPath ? ingredientDepthLimit(recipe) : Integer.MAX_VALUE);
+        if (selected == null) return null;
+        var tax = inputs.processing().tax(recipe);
+        return new RecipeCost(tax.calculateUnitValue(selected.value(), 1), selected.depth() + 1,
+                selected.tier(), selected.bulk() && !inputs.processing().properties(recipe).isManual(),
+                tax.totalPercentage(), selected.items(), selected.fluids(), null);
+    }
+
+    private RecipeCost assemblyCost(RecipeInput recipe, RecipeInput.Assembly assembly) {
+        int operations = assembly.operations();
+        var starter = selectInputs(assembly.starter(), List.of(), shortestPath ? baselineDepth - operations : Integer.MAX_VALUE);
+        if (starter == null) return null;
+        double value = starter.value();
+        double consumedValue = value;
+        int depth = starter.depth();
+        int tier = starter.tier();
+        boolean bulk = starter.bulk() && !inputs.processing().properties(recipe).isManual();
+        List<IngredientUse> items = new ArrayList<>(starter.items());
+        List<FluidUse> fluids = new ArrayList<>();
+        List<AssemblyOperation> trace = new ArrayList<>();
+        for (int operation = 0; operation < operations; operation++) {
+            CalculationCancellation.check();
+            int index = operation % assembly.steps().size();
+            var step = assembly.steps().get(index);
+            // Ingredients introduced late only need to be ready before their own operation.
+            var added = selectInputs(step.ingredients(), step.fluids(),
+                    shortestPath ? baselineDepth - (operations - operation) : Integer.MAX_VALUE);
+            if (added == null) return null;
+            double before = value + added.value();
+            var tax = inputs.processing().tax(step);
+            value = tax.calculateUnitValue(before, 1);
+            if (!Double.isFinite(value)) return null;
+            consumedValue += added.value();
+            depth = Math.max(depth, added.depth()) + 1;
+            tier = Math.max(tier, added.tier());
+            bulk &= added.bulk();
+            items.addAll(added.items());
+            fluids.addAll(added.fluids());
+            trace.add(new AssemblyOperation(operation / assembly.steps().size() + 1, index + 1,
+                    String.valueOf(BuiltInRegistries.RECIPE_TYPE.getKey(step.type())),
+                    new RecipeProcessing(step.route(), inputs.processing().properties(step)), tax.totalPercentage(),
+                    before, value, added.items(), added.fluids()));
+        }
+        double markup = consumedValue > 0 ? (value / consumedValue - 1) * 100 : 0;
+        return new RecipeCost(value, depth, tier, bulk, markup, items, fluids,
+                new AssemblyTrace(assembly.loops(), assembly.steps().size(), trace));
     }
 
     private boolean usableIngredient(ItemValuation value, int depthLimit) {
@@ -571,6 +649,7 @@ final class ProductionValuationCalculator {
 
     private boolean updateProductionValue(Item resultItem, ItemValuation candidate, SourceStep step,
                                           ItemValuation existingValuation) {
+        if (inputs.excludedItems().contains(resultItem)) return false;
         if (shortestPath) {
             if (existingValuation != null && existingValuation.isConfigOverride()) {
                 ItemValuation diagnostic = diagnosticCosts.get(resultItem);
@@ -645,6 +724,7 @@ final class ProductionValuationCalculator {
         for (var option : alternatives) {
             CalculationCancellation.check();
             Item item = option.item();
+            if (inputs.excludedItems().contains(item)) continue;
             ItemValuation valuation = ingredientValues.get(item);
 
             if (valuation != null && usableIngredient(valuation, depthLimit)) {
@@ -691,7 +771,7 @@ final class ProductionValuationCalculator {
     }
 
     private boolean updateManufacturingCost(Item item, ItemValuation candidate, SourceStep step) {
-        if (!withinTier(candidate.techLevel()) || !ValueMath.isUsable(candidate.value())) return false;
+        if (inputs.excludedItems().contains(item) || !withinTier(candidate.techLevel()) || !ValueMath.isUsable(candidate.value())) return false;
         var configured = inputs.configuredAnchors().get(item);
         if (includeConfiguredAnchors && configured != null && !withinTier(configured.value().techLevel())) return false;
         ItemValuation existing = itemValues.get(item);
@@ -779,7 +859,7 @@ final class ProductionValuationCalculator {
         for (var entry : candidates.entrySet()) {
             CalculationCancellation.check();
             Item item = entry.getKey();
-            if (item == seed || fixedAnchors.contains(item)) continue;
+            if (item == seed || fixedAnchors.contains(item) || inputs.excludedItems().contains(item)) continue;
             ItemValuation candidate = entry.getValue();
             ItemValuation existing = itemValues.get(item);
             if (candidate.depth() > baselineDepth || existing != null && existing.depth() < baselineDepth) continue;

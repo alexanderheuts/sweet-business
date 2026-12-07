@@ -42,12 +42,33 @@ public record EconomyResult(Map<Item, ItemValuation> itemValues, Map<Item, Ancho
 
     public record RecipeProcessing(ProcessingRoute route, RecipeTypeProperties properties) {}
 
+    public record AssemblyOperation(int loop, int step, String recipeType, RecipeProcessing processing,
+                                    double markupPercentage, double costBeforeMarkup, double costAfterMarkup,
+                                    List<IngredientUse> ingredients, List<FluidUse> fluids) {
+        public AssemblyOperation {
+            ingredients = List.copyOf(ingredients);
+            fluids = List.copyOf(fluids);
+        }
+    }
+
+    public record AssemblyTrace(int loops, int stepsPerLoop, List<AssemblyOperation> operations) {
+        public AssemblyTrace {
+            operations = List.copyOf(operations);
+        }
+    }
+
     public record SourceStep(String source, String detail, double outputCount,
                              double markupPercentage, List<IngredientUse> ingredients, List<FluidUse> fluids,
-                             int outputShares, @Nullable RecipeProcessing processing) {
+                             int outputShares, @Nullable RecipeProcessing processing, @Nullable AssemblyTrace assembly) {
         public SourceStep {
             ingredients = List.copyOf(ingredients);
             fluids = List.copyOf(fluids);
+        }
+
+        public SourceStep(String source, String detail, double outputCount, double markupPercentage,
+                          List<IngredientUse> ingredients, List<FluidUse> fluids,
+                          int outputShares, @Nullable RecipeProcessing processing) {
+            this(source, detail, outputCount, markupPercentage, ingredients, fluids, outputShares, processing, null);
         }
 
         public SourceStep(String source, String detail, double outputCount,

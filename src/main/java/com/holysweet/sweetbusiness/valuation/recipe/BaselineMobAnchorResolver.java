@@ -30,6 +30,7 @@ public final class BaselineMobAnchorResolver {
 
     public static Set<Item> select(EconomyInputs inputs, Map<Item, ItemValuation> knownValues, Map<Fluid, FluidValue> knownFluids) {
         List<Item> candidates = inputs.mobAnchors().entrySet().stream()
+                .filter(entry -> !inputs.excludedItems().contains(entry.getKey()))
                 .filter(entry -> !knownValues.getOrDefault(entry.getKey(), ItemValuation.UNKNOWN).isKnown())
                 .filter(entry -> isAcquisitionValue(entry.getValue().valuation()))
                 // In a cycle with interchangeable roots, try removing the more expensive acquisition first.

@@ -55,11 +55,31 @@ final class ProductionTrace {
                     properties.techTier(), properties.isManual() ? "manual" : "industrial"));
             send(source, indent + "  Processing source: " + properties.source() + " | " + properties.matchedRule());
         }
+        if (step.assembly() != null) {
+            var assembly = step.assembly();
+            send(source, indent + "  Assembly: " + assembly.loops() + " loops x " + assembly.stepsPerLoop() + " steps");
+            for (var operation : assembly.operations()) {
+                var properties = operation.processing().properties();
+                send(source, String.format(Locale.ROOT,
+                        "%s    Loop %d, step %d: %s | Tier: %d | %s | Heat: %s | +%.2f%% | %.8f -> %.8f",
+                        indent, operation.loop(), operation.step(), operation.recipeType(), properties.techTier(),
+                        properties.isManual() ? "manual" : "industrial", operation.processing().route().heat(),
+                        operation.markupPercentage(), operation.costBeforeMarkup(), operation.costAfterMarkup()));
+                for (var ingredient : operation.ingredients()) send(source, String.format(Locale.ROOT,
+                        "%s      Added: %dx %s | Net cost: %.8f%s", indent, ingredient.amount(),
+                        BuiltInRegistries.ITEM.getKey(ingredient.item()), ingredient.cost(),
+                        ingredient.item() == ingredient.remainder() ? " (reusable)" : ""));
+                for (var ingredient : operation.fluids()) send(source, String.format(Locale.ROOT,
+                        "%s      Added: %d mB %s | Cost: %.8f", indent, ingredient.amount(),
+                        BuiltInRegistries.FLUID.getKey(ingredient.fluid()), ingredient.cost()));
+            }
+        }
         if (value.isConfigOverride()) send(source, String.format(Locale.ROOT,
                 "%s  Hard config anchor | Diagnostic cost: %.8f", indent, value.calculatedCost()));
         if (step.ingredients().isEmpty() && step.fluids().isEmpty()) return;
         send(source, String.format(Locale.ROOT, "%s  Expected yield: %.5f%s | Processing markup: %.2f%%",
                 indent, step.outputCount(), fluid ? " mB" : " items", step.markupPercentage()));
+        if (step.assembly() != null) send(source, indent + "  Markup above is effective across the full assembly.");
         if (step.outputShares() > 1) send(source, indent + "  Input budget share: 1/" + step.outputShares()
                 + " (distinct item/fluid outputs)");
         double inputCost = step.ingredients().stream().mapToDouble(EconomyResult.IngredientUse::cost).sum()

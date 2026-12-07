@@ -10,6 +10,7 @@ import com.holysweet.sweetbusiness.discovery.entity.EntityDiscoverer;
 import com.holysweet.sweetbusiness.discovery.entity.EntityLootDiscoverer;
 import com.holysweet.sweetbusiness.discovery.fluid.FluidDiscoverer;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeDiscoverer;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemOutput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeKey;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
@@ -185,11 +186,23 @@ public final class EconomyBuilder {
         private CompletableFuture<Void> evaluateRecipeRoutes() {
             var work = stages.apply("Processing routes");
             Map<RecipeKey, RecipeTypeProperties> resolved = new HashMap<>();
+            Map<RecipeInput.AssemblyStep, RecipeTypeProperties> steps = new HashMap<>();
             return work.forEach(recipes.recipes(), recipe -> work.submit("route", recipe.key().toString(), () -> {
-                resolved.put(recipe.key(), ProcessingRouteEvaluator.evaluate(recipe,
-                        processing.properties(recipe.type()), routeSettings));
+                if (recipe.assembly() == null) {
+                    resolved.put(recipe.key(), ProcessingRouteEvaluator.evaluate(recipe,
+                            processing.properties(recipe.type()), routeSettings));
+                } else {
+                    List<RecipeTypeProperties> stepProperties = new ArrayList<>();
+                    for (var step : recipe.assembly().steps()) {
+                        var properties = ProcessingRouteEvaluator.evaluate(step.key(), step.route(),
+                                processing.properties(step.type()), routeSettings);
+                        steps.put(step, properties);
+                        stepProperties.add(properties);
+                    }
+                    resolved.put(recipe.key(), ProcessingRouteEvaluator.assembly(recipe, stepProperties, routeSettings));
+                }
                 return null;
-            })).thenAccept(ignored -> processing = processing.withRoutes(resolved));
+            })).thenAccept(ignored -> processing = processing.withRoutes(resolved, steps));
         }
 
         private EconomyInputs inputs() {
@@ -199,7 +212,7 @@ public final class EconomyBuilder {
             return new EconomyInputs(configuredAnchors, blocks, crops,
                     CropValuator.valueNaturalCrops(crops, ValuationConfig.CROP_BASELINE.get()), trees,
                     TreeValuator.valueNaturalTrees(trees, treeSettings), treeSettings, mobDrops.anchors(), mobDrops.sources(),
-                    entityTiers, entities.failures(), entityLoot.expectedDrops(), recipes.recipes(), processing, fluids, recipes.failures());
+                    entityTiers, entities.failures(), entityLoot.expectedDrops(), recipes.recipes(), processing, fluids, recipes.failures(), recipes.excludedItems());
         }
     }
 
@@ -235,7 +248,7 @@ public final class EconomyBuilder {
         Map<Integer, Double> tierBonuses = new HashMap<>();
         ValuationConfig.TIER_PROCESSING_BONUSES.forEach((tier, bonus) -> tierBonuses.put(tier, bonus.get()));
         return new ProcessingSettings(rules, RecipeTypeDiscoverer.getDefaultProperties(),
-                ValuationConfig.BASE_PROCESSING_BONUS.get(), ValuationConfig.MANUAL_PROCESSING_BONUS.get(), tierBonuses, Map.of());
+                ValuationConfig.BASE_PROCESSING_BONUS.get(), ValuationConfig.MANUAL_PROCESSING_BONUS.get(), tierBonuses, Map.of(), Map.of());
     }
 
     private record BlockPlan(Block block, BlockAnchors anchor) {}

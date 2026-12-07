@@ -15,7 +15,8 @@ import java.util.List;
 import java.util.Map;
 
 public record RecipeInput(ResourceLocation id, RecipeType<?> type, List<RecipeOutput> outputs,
-                          List<IngredientInput> ingredients, List<FluidIngredientInput> fluidIngredients, ProcessingRoute route) {
+                          List<IngredientInput> ingredients, List<FluidIngredientInput> fluidIngredients, ProcessingRoute route,
+                          @Nullable Assembly assembly) {
 
     public RecipeInput {
         Map<RecipeResource, Double> yields = new LinkedHashMap<>();
@@ -28,6 +29,31 @@ public record RecipeInput(ResourceLocation id, RecipeType<?> type, List<RecipeOu
         if (outputs.isEmpty()) throw new IllegalArgumentException("Recipe must have a positive-yield output");
         ingredients = List.copyOf(ingredients);
         fluidIngredients = List.copyOf(fluidIngredients);
+    }
+
+    public record Assembly(int loops, List<IngredientInput> starter, List<AssemblyStep> steps) {
+        public Assembly {
+            if (loops <= 0 || steps.isEmpty()) throw new IllegalArgumentException("Assembly needs loops and steps");
+            if (loops > Integer.MAX_VALUE / steps.size()) throw new ArithmeticException("integer overflow");
+            starter = List.copyOf(starter);
+            steps = List.copyOf(steps);
+        }
+
+        public int operations() {
+            return loops * steps.size();
+        }
+    }
+
+    public record AssemblyStep(ResourceLocation id, RecipeType<?> type, ProcessingRoute route,
+                               List<IngredientInput> ingredients, List<FluidIngredientInput> fluids) {
+        public AssemblyStep {
+            ingredients = List.copyOf(ingredients);
+            fluids = List.copyOf(fluids);
+        }
+
+        public RecipeKey key() {
+            return new RecipeKey(id, route.id());
+        }
     }
 
     public RecipeKey key() {

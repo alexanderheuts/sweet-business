@@ -21,6 +21,8 @@ import net.neoforged.neoforge.common.crafting.SizedIngredient;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import net.minecraft.world.item.Item;
 
 public final class CreateRecipeAdapter implements RecipeAdapter {
 
@@ -31,9 +33,17 @@ public final class CreateRecipeAdapter implements RecipeAdapter {
     }
 
     @Override
+    public Set<Item> excludedItems(RecipeHolder<?> holder) {
+        if (holder.value() instanceof SequencedAssemblyRecipe recipe && !recipe.getTransitionalItem().isEmpty()) {
+            return Set.of(recipe.getTransitionalItem().getItem());
+        }
+        return Set.of();
+    }
+
+    @Override
     public Optional<List<Contents>> read(RecipeHolder<?> holder, HolderLookup.Provider registries) {
-        if (holder.value() instanceof SequencedAssemblyRecipe) {
-            throw new IllegalArgumentException("Create sequenced assembly is not supported yet");
+        if (holder.value() instanceof SequencedAssemblyRecipe recipe) {
+            return Optional.of(List.of(CreateAssemblyDiscovery.read(holder.id(), recipe)));
         }
         if (holder.value() instanceof ProcessingRecipe<?, ?> recipe) {
             var outputs = recipe.getRollableResults().stream()

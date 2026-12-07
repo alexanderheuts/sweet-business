@@ -20,6 +20,7 @@ import net.minecraft.world.item.crafting.RecipeType;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<BlockAnchors> blocks,
                             Map<Item, CropEvaluation> crops, Map<Item, ItemValuation> naturalCropAnchors,
@@ -30,7 +31,7 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
                             Map<EntityType<?>, String> unidentifiedEntities,
                             Map<EntityType<?>, Map<Item, Double>> entityDrops,
                             List<RecipeInput> recipes, ProcessingSettings processing, FluidInputs fluids,
-                            Map<ResourceLocation, String> recipeDiscoveryFailures) {
+                            Map<ResourceLocation, String> recipeDiscoveryFailures, Set<Item> excludedItems) {
 
     public EconomyInputs {
         configuredAnchors = Map.copyOf(configuredAnchors);
@@ -48,6 +49,7 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
         Map<EntityType<?>, Map<Item, Double>> drops = new HashMap<>();
         entityDrops.forEach((type, values) -> drops.put(type, Map.copyOf(values)));
         entityDrops = Map.copyOf(drops);
+        excludedItems = Set.copyOf(excludedItems);
         recipes = List.copyOf(recipes);
         recipeDiscoveryFailures = Map.copyOf(recipeDiscoveryFailures);
     }
@@ -63,10 +65,12 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
 
     public record ProcessingSettings(Map<RecipeType<?>, RecipeTypeProperties> rules,
                                      RecipeTypeProperties defaults, double baseBonus, double manualBonus,
-                                     Map<Integer, Double> tierBonuses, Map<RecipeKey, RecipeTypeProperties> routes) {
+                                     Map<Integer, Double> tierBonuses, Map<RecipeKey, RecipeTypeProperties> routes,
+                                     Map<RecipeInput.AssemblyStep, RecipeTypeProperties> assemblySteps) {
         public ProcessingSettings {
             rules = Map.copyOf(rules);
             routes = Map.copyOf(routes);
+            assemblySteps = Map.copyOf(assemblySteps);
             tierBonuses = Map.copyOf(tierBonuses);
         }
 
@@ -78,12 +82,24 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
             return routes.getOrDefault(recipe.key(), properties(recipe.type()));
         }
 
-        public ProcessingSettings withRoutes(Map<RecipeKey, RecipeTypeProperties> resolved) {
-            return new ProcessingSettings(rules, defaults, baseBonus, manualBonus, tierBonuses, resolved);
+        public RecipeTypeProperties properties(RecipeInput.AssemblyStep step) {
+            return assemblySteps.getOrDefault(step, properties(step.type()));
+        }
+
+        public ProcessingTax tax(RecipeInput.AssemblyStep step) {
+            return tax(properties(step));
+        }
+
+        public ProcessingSettings withRoutes(Map<RecipeKey, RecipeTypeProperties> resolved,
+                                             Map<RecipeInput.AssemblyStep, RecipeTypeProperties> steps) {
+            return new ProcessingSettings(rules, defaults, baseBonus, manualBonus, tierBonuses, resolved, steps);
         }
 
         public ProcessingTax tax(RecipeInput recipe) {
-            RecipeTypeProperties properties = properties(recipe);
+            return tax(properties(recipe));
+        }
+
+        private ProcessingTax tax(RecipeTypeProperties properties) {
             return new ProcessingTax(baseBonus, tierBonuses.get(properties.techTier()),
                     properties.isManual() ? manualBonus : 0.0);
         }

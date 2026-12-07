@@ -32,12 +32,14 @@ public final class RecipeOutputReport implements ExportReport {
                             properties.isManual() ? "manual" : "industrial", properties.source().name(), properties.matchedRule(),
                             output instanceof FluidOutput ? "fluid" : "item",
                             UnresolvedImpactEvaluator.resourceId(output.resource()).toString(), output.amount(),
-                            output instanceof FluidOutput ? "mB" : "items", recipe.outputs().size(), 1.0 / recipe.outputs().size()));
+                            output instanceof FluidOutput ? "mB" : "items", recipe.outputs().size(), 1.0 / recipe.outputs().size(),
+                            recipe.assembly() == null ? 0 : recipe.assembly().loops(),
+                            recipe.assembly() == null ? 0 : recipe.assembly().steps().size()));
                 }
             });
             return new ExportData(List.of("recipe_id", "recipe_type", "route_id", "heat", "processing_tier", "processing_type",
                     "rule_source", "rule", "resource_type", "resource_id", "expected_yield",
-                    "yield_unit", "distinct_outputs", "budget_share"), rows);
+                    "yield_unit", "distinct_outputs", "budget_share", "assembly_loops", "assembly_steps_per_loop"), rows);
         });
     }
 }

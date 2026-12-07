@@ -41,6 +41,20 @@ public final class RecipeRoutesCommand {
                                         properties.techTier(), properties.isManual() ? "manual" : "industrial",
                                         properties.source(), properties.matchedRule());
                                 context.getSource().sendSuccess(() -> Component.literal(message), false);
+                                if (recipe.assembly() != null) {
+                                    var assembly = recipe.assembly();
+                                    context.getSource().sendSuccess(() -> Component.literal("Assembly: " + assembly.loops()
+                                            + " loops x " + assembly.steps().size() + " steps"), false);
+                                    for (var step : assembly.steps()) {
+                                        var stepProperties = inputs.get().processing().properties(step);
+                                        String detail = String.format(Locale.ROOT,
+                                                "%s | Type: %s | Heat: %s | Tier: %d | %s | Markup: %.2f%% | Rule: %s",
+                                                step.id(), step.type(), step.route().heat(), stepProperties.techTier(),
+                                                stepProperties.isManual() ? "manual" : "industrial",
+                                                inputs.get().processing().tax(step).totalPercentage(), stepProperties.matchedRule());
+                                        context.getSource().sendSuccess(() -> Component.literal(detail), false);
+                                    }
+                                }
                             }
                             return routes.size();
                         }));

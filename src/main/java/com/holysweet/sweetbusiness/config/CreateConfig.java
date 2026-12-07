@@ -22,7 +22,8 @@ public final class CreateConfig {
         var builder = new ModConfigSpec.Builder();
         builder.comment("Create processing settings. Applies to Create and supported addon processing recipes.",
                 "These type defaults take precedence over matching rules in sweetbusiness-tiers.toml.").push("processing");
-        RECIPE_TYPE_DEFAULTS = builder.comment("Format: modid:recipe_type:tier:manual|industrial. Tiers: 1-5.")
+        RECIPE_TYPE_DEFAULTS = builder.comment("Format: modid:recipe_type:tier:manual|industrial. Tiers: 1-5.",
+                        "Sequenced assembly derives its tier from its steps; its recipe type does not impose a tier floor.")
                 .defineList("recipeTypeDefaults", () -> List.of(
                         "create:milling:2:industrial", "create:cutting:2:industrial",
                         "create:pressing:2:industrial", "create:compacting:2:industrial",
@@ -31,7 +32,7 @@ public final class CreateConfig {
                         "create:basin:2:industrial", "create:sandpaper_polishing:2:manual",
                         "create:item_application:2:manual", "create:crushing:3:industrial",
                         "create:haunting:3:industrial", "create:deploying:3:industrial",
-                        "create:mechanical_crafting:3:industrial", "create:sequenced_assembly:3:industrial"),
+                        "create:mechanical_crafting:3:industrial"),
                         () -> "", TierConfig::validateRecipeTypeRule);
         ROUTE_DEFAULTS = builder.comment("Defaults for additional processing routes, using the same format as type defaults.",
                         "create:deployer, create:fan_smoking and create:fan_blasting are route IDs, not registered recipe types.")
@@ -41,7 +42,9 @@ public final class CreateConfig {
         RECIPE_OVERRIDES = builder.comment("Final overrides, bypassing type defaults and heat minimums. Tiers: 1-5.",
                         "Format: modid:recipe=tier:manual|industrial, or modid:recipe@modid:route=tier:manual|industrial.",
                         "Route-specific rules win over recipe-wide rules. Recipe-wide rules affect Create routes only.",
-                        "For example: create:mixing/brass_ingot@create:direct=3:industrial")
+                        "For example: create:mixing/brass_ingot@create:direct=3:industrial",
+                        "Assembly step IDs are <assembly_recipe>/step/<1-based index>; overrides also apply to these IDs.",
+                        "An assembly override sets its final tier/type; each executed step still applies its own markup.")
                 .defineList("recipeOverrides", List::of, () -> "", CreateConfig::validateRecipeOverride);
         builder.pop();
         builder.comment("Minimum tiers for declared Create heat requirements. Final recipe overrides bypass these.")
