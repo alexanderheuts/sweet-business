@@ -36,10 +36,11 @@ public final class RecipeRoutesCommand {
                             for (var recipe : routes) {
                                 var properties = inputs.get().processing().properties(recipe);
                                 String message = String.format(Locale.ROOT,
-                                        "%s | Route: %s | Heat: %s | Tier: %d | %s | Source: %s | Rule: %s",
+                                        "%s | Route: %s | Heat: %s | Tier: %d | %s | Source: %s | Rule: %s | Valuation: %s",
                                         id, recipe.route().id(), recipe.route().heat().name().toLowerCase(Locale.ROOT),
                                         properties.techTier(), properties.isManual() ? "manual" : "industrial",
-                                        properties.source(), properties.matchedRule());
+                                        properties.source(), properties.matchedRule(),
+                                        inputs.get().recipeBlacklist().contains(recipe.id()) ? "excluded by recipe blacklist" : "included");
                                 context.getSource().sendSuccess(() -> Component.literal(message), false);
                                 if (recipe.assembly() != null) {
                                     var assembly = recipe.assembly();

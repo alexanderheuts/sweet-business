@@ -32,7 +32,7 @@ public final class ProductionGraph {
 
     public static List<Production> collect(EconomyInputs inputs) {
         List<Production> productions = new ArrayList<>();
-        inputs.recipes().forEach(recipe -> {
+        inputs.valuationRecipes().forEach(recipe -> {
             CalculationCancellation.check();
             List<Set<RecipeResource>> slots = new ArrayList<>();
             recipe.ingredients().forEach(ingredient -> {

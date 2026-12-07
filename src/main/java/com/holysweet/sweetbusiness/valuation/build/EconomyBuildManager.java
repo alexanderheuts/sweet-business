@@ -117,7 +117,7 @@ public final class EconomyBuildManager {
             result = action.get();
             return result;
         } finally {
-            build.metrics.calculation(stage, start, System.nanoTime() - start, inputs.recipes().size(),
+            build.metrics.calculation(stage, start, System.nanoTime() - start, inputs.valuationRecipes().size(),
                     result == null ? 0 : result.iterations());
         }
     }

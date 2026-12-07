@@ -31,7 +31,8 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
                             Map<EntityType<?>, String> unidentifiedEntities,
                             Map<EntityType<?>, Map<Item, Double>> entityDrops,
                             List<RecipeInput> recipes, ProcessingSettings processing, FluidInputs fluids,
-                            Map<ResourceLocation, String> recipeDiscoveryFailures, Set<Item> excludedItems) {
+                            Map<ResourceLocation, String> recipeDiscoveryFailures, Set<Item> excludedItems,
+                            Set<ResourceLocation> recipeBlacklist) {
 
     public EconomyInputs {
         configuredAnchors = Map.copyOf(configuredAnchors);
@@ -50,8 +51,13 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
         entityDrops.forEach((type, values) -> drops.put(type, Map.copyOf(values)));
         entityDrops = Map.copyOf(drops);
         excludedItems = Set.copyOf(excludedItems);
+        recipeBlacklist = Set.copyOf(recipeBlacklist);
         recipes = List.copyOf(recipes);
         recipeDiscoveryFailures = Map.copyOf(recipeDiscoveryFailures);
+    }
+
+    public List<RecipeInput> valuationRecipes() {
+        return recipes.stream().filter(recipe -> !recipeBlacklist.contains(recipe.id())).toList();
     }
 
     public record ConfiguredAnchor(ItemValuation value, AnchorSource source) {}

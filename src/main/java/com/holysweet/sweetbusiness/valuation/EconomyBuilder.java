@@ -107,6 +107,7 @@ public final class EconomyBuilder {
         private EntityLootDiscoverer.DiscoveryResult entityLoot;
         private EntityDropEvaluator.DropEvaluation mobDrops;
         private RecipeDiscoverer.DiscoveryResult recipes;
+        private Set<ResourceLocation> recipeBlacklist;
         private Map<Item, TreeEvaluation> trees;
 
         private Preparation(MinecraftServer server, Function<String, DiscoveryWork> stages) {
@@ -116,6 +117,8 @@ public final class EconomyBuilder {
 
         private CompletableFuture<EconomyInputs> prepare() {
             return stages.apply("Configuration").submit("capture configuration", () -> {
+                recipeBlacklist = ValuationConfig.RECIPE_BLACKLIST.get().stream().map(ResourceLocation::parse)
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet());
                 routeSettings = RecipeIntegrations.processingSettings();
                 processing = captureProcessingSettings(RecipeTypeDiscoverer.discoverRecipeTypes(server), routeSettings);
                 collectConfiguredAnchors(ValuationConfig.BASE_TAGS.get(), true, configuredAnchors);
@@ -212,7 +215,7 @@ public final class EconomyBuilder {
             return new EconomyInputs(configuredAnchors, blocks, crops,
                     CropValuator.valueNaturalCrops(crops, ValuationConfig.CROP_BASELINE.get()), trees,
                     TreeValuator.valueNaturalTrees(trees, treeSettings), treeSettings, mobDrops.anchors(), mobDrops.sources(),
-                    entityTiers, entities.failures(), entityLoot.expectedDrops(), recipes.recipes(), processing, fluids, recipes.failures(), recipes.excludedItems());
+                    entityTiers, entities.failures(), entityLoot.expectedDrops(), recipes.recipes(), processing, fluids, recipes.failures(), recipes.excludedItems(), recipeBlacklist);
         }
     }
 

@@ -21,6 +21,7 @@ public final class ValuationConfig {
     public static final ModConfigSpec.ConfigValue<List<? extends String>> BASE_ITEMS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> BASE_TAGS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> EXCLUDED_DIMENSIONS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> RECIPE_BLACKLIST;
     public static final ModConfigSpec.DoubleValue BASE_PROCESSING_BONUS;
     public static final ModConfigSpec.DoubleValue MANUAL_PROCESSING_BONUS;
     public static final Map<Integer, ModConfigSpec.DoubleValue> TIER_PROCESSING_BONUSES;
@@ -104,6 +105,11 @@ public final class ValuationConfig {
                         () -> "minecraft:logs=0.1",
                         ValuationConfig::validateAnchorEntry);
 
+        RECIPE_BLACKLIST = builder
+                .comment("Recipe IDs excluded from valuation across all processing routes. Intended for bootstrap or starter recipes that should unlock progression without determining economic values.")
+                .defineListAllowEmpty("recipeBlacklist", List.of(), () -> "minecraft:example_recipe",
+                        ValuationConfig::validateResourceId);
+
         builder.pop();
 
         builder.comment("Fluid values are expressed per bucket (1 B = 1000 mB).")
@@ -129,7 +135,7 @@ public final class ValuationConfig {
                         "Does not exclude items, recipes, mob loot, or explicit config anchors.",
                         "Example: [\"minecraft:the_nether\", \"minecraft:the_end\"]")
                 .defineListAllowEmpty("excludedDimensions", List.of(), () -> "minecraft:the_nether",
-                        ValuationConfig::validateDimensionId);
+                        ValuationConfig::validateResourceId);
         builder.pop();
 
         builder.comment("Percentage markups added together for each recipe's processing step.")
@@ -163,7 +169,7 @@ public final class ValuationConfig {
         SPEC = builder.build();
     }
 
-    private static boolean validateDimensionId(Object value) {
+    private static boolean validateResourceId(Object value) {
         if (!(value instanceof String id)) return false;
         int separator = id.indexOf(':');
         return separator > 0 && separator < id.length() - 1 && ResourceLocation.tryParse(id) != null;
@@ -172,7 +178,7 @@ public final class ValuationConfig {
     private static boolean validateFluidAnchor(Object value) {
         if (!(value instanceof String entry)) return false;
         String[] parts = entry.split("=", -1);
-        if (parts.length != 2 || !validateDimensionId(parts[0])) return false;
+        if (parts.length != 2 || !validateResourceId(parts[0])) return false;
         String[] settings = parts[1].split(";", -1);
         if (settings.length < 1 || settings.length > 2) return false;
         try {

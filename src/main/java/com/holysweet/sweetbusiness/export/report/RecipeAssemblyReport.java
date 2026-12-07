@@ -40,12 +40,12 @@ public final class RecipeAssemblyReport implements ExportReport {
                             step.id().toString(), String.valueOf(BuiltInRegistries.RECIPE_TYPE.getKey(step.type())),
                             step.route().id().toString(), step.route().heat().name(), properties.techTier(),
                             properties.isManual() ? "manual" : "industrial", properties.source().name(), properties.matchedRule(),
-                            inputs.processing().tax(step).totalPercentage(), items, fluids));
+                            inputs.processing().tax(step).totalPercentage(), items, fluids, inputs.recipeBlacklist().contains(recipe.id())));
                 }
             });
             return new ExportData(List.of("recipe_id", "loops", "steps_per_loop", "step", "step_id", "recipe_type",
                     "route_id", "heat", "processing_tier", "processing_type", "rule_source", "rule",
-                    "markup_percent", "items_per_execution", "fluids_per_execution"), rows);
+                    "markup_percent", "items_per_execution", "fluids_per_execution", "valuation_excluded"), rows);
         });
     }
 }

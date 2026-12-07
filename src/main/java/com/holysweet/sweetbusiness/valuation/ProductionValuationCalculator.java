@@ -149,7 +149,7 @@ final class ProductionValuationCalculator {
         });
         int iterations = shortestPath ? runBaselineStages(renewableAnchors)
                 : runManufacturingCostLoop(inputs.crops(), renewableAnchors, worldgenAnchors);
-        int unresolved = (int) inputs.recipes().stream()
+        int unresolved = (int) inputs.valuationRecipes().stream()
                 .filter(recipe -> recipe.outputs().stream().anyMatch(output -> !outputValuation(output).isKnown()))
                 .map(RecipeInput::id).distinct().count();
         excludeTransitionalItems();
@@ -330,10 +330,10 @@ final class ProductionValuationCalculator {
         inputs.trees().values().forEach(tree -> bulkRenewableItems.addAll(tree.outputs().keySet()));
         Set<ResourceLocation> seedRecipes = new HashSet<>();
         crops.values().forEach(crop -> seedRecipes.addAll(crop.seedRecipes()));
-        inputs.recipes().stream().filter(this::isTreeSeedRecipe).forEach(recipe -> seedRecipes.add(recipe.id()));
+        inputs.valuationRecipes().stream().filter(this::isTreeSeedRecipe).forEach(recipe -> seedRecipes.add(recipe.id()));
         boolean changed = true;
         int iteration = 0;
-        List<RecipeInput> recipes = inputs.recipes().stream()
+        List<RecipeInput> recipes = inputs.valuationRecipes().stream()
                 .filter(recipe -> withinTier(inputs.processing().properties(recipe).techTier()))
                 .sorted(Comparator.comparing(recipe -> recipe.key().toString())).toList();
         while (changed && iteration < Constants.ENGINE_MAX_ITERATIONS) {
@@ -402,7 +402,7 @@ final class ProductionValuationCalculator {
     }
 
     private int runBaselineLoop(Set<Item> renewableAnchors) {
-        List<RecipeInput> recipes = inputs.recipes().stream()
+        List<RecipeInput> recipes = inputs.valuationRecipes().stream()
                 .sorted(Comparator.comparing(recipe -> recipe.key().toString())).toList();
         int existingDepth = itemValues.values().stream().mapToInt(ItemValuation::depth).max().orElse(0);
         existingDepth = Math.max(existingDepth, fluidValues.values().stream()
