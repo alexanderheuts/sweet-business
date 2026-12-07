@@ -1,22 +1,24 @@
 package com.holysweet.sweetbusiness;
 
+import com.holysweet.sweetbusiness.block.ModBlocks;
+import com.holysweet.sweetbusiness.block.entity.ModBlockEntities;
+import com.holysweet.sweetbusiness.config.CreateConfig;
 import com.holysweet.sweetbusiness.config.ServerConfig;
 import com.holysweet.sweetbusiness.config.TierConfig;
 import com.holysweet.sweetbusiness.config.ValuationConfig;
-import com.holysweet.sweetbusiness.event.ServerEventHandler;
-import com.holysweet.sweetbusiness.event.LedgerEventHandler;
 import com.holysweet.sweetbusiness.event.ContractLootEventHandler;
+import com.holysweet.sweetbusiness.event.LedgerEventHandler;
+import com.holysweet.sweetbusiness.event.ServerEventHandler;
 import com.holysweet.sweetbusiness.item.ModDataComponents;
 import com.holysweet.sweetbusiness.item.ModItems;
-import com.holysweet.sweetbusiness.block.ModBlocks;
-import com.holysweet.sweetbusiness.block.entity.ModBlockEntities;
 import com.holysweet.sweetbusiness.menu.ModMenus;
 import com.holysweet.sweetbusiness.network.PrintTerminalPayload;
 
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
-import net.neoforged.fml.ModContainer;
 import net.neoforged.neoforge.common.NeoForge;
 
 @Mod(SweetBusiness.MODID)
@@ -42,6 +44,9 @@ public class SweetBusiness {
         modContainer.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC, MODID + "/" + MODID + "-server.toml");
         modContainer.registerConfig(ModConfig.Type.SERVER, TierConfig.SPEC, MODID + "/" + MODID + "-tiers.toml");
         modContainer.registerConfig(ModConfig.Type.SERVER, ValuationConfig.SPEC, MODID + "/" + MODID + "-valuation.toml");
+        if (ModList.get().isLoaded("create")) {
+            modContainer.registerConfig(ModConfig.Type.SERVER, CreateConfig.SPEC, MODID + "/" + MODID + "-create.toml");
+        }
 
     }
 }

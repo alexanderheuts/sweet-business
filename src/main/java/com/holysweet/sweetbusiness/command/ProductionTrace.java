@@ -47,6 +47,14 @@ final class ProductionTrace {
             return;
         }
         send(source, indent + "  Source: " + step.source() + " | " + step.detail());
+        if (step.processing() != null) {
+            var processing = step.processing();
+            var properties = processing.properties();
+            send(source, String.format(Locale.ROOT, "%s  Route: %s | Heat: %s | Processing tier: %d | %s",
+                    indent, processing.route().id(), processing.route().heat().name().toLowerCase(Locale.ROOT),
+                    properties.techTier(), properties.isManual() ? "manual" : "industrial"));
+            send(source, indent + "  Processing source: " + properties.source() + " | " + properties.matchedRule());
+        }
         if (value.isConfigOverride()) send(source, String.format(Locale.ROOT,
                 "%s  Hard config anchor | Diagnostic cost: %.8f", indent, value.calculatedCost()));
         if (step.ingredients().isEmpty() && step.fluids().isEmpty()) return;

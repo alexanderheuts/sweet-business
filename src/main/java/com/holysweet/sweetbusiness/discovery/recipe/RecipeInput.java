@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 public record RecipeInput(ResourceLocation id, RecipeType<?> type, List<RecipeOutput> outputs,
-                          List<IngredientInput> ingredients, List<FluidIngredientInput> fluidIngredients) {
+                          List<IngredientInput> ingredients, List<FluidIngredientInput> fluidIngredients, ProcessingRoute route) {
 
     public RecipeInput {
         Map<RecipeResource, Double> yields = new LinkedHashMap<>();
@@ -28,6 +28,10 @@ public record RecipeInput(ResourceLocation id, RecipeType<?> type, List<RecipeOu
         if (outputs.isEmpty()) throw new IllegalArgumentException("Recipe must have a positive-yield output");
         ingredients = List.copyOf(ingredients);
         fluidIngredients = List.copyOf(fluidIngredients);
+    }
+
+    public RecipeKey key() {
+        return new RecipeKey(id, route.id());
     }
 
     public sealed interface RecipeOutput permits ItemOutput, FluidOutput {

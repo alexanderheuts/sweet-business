@@ -21,7 +21,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 public final class RecipeDiscoverer {
@@ -41,7 +40,7 @@ public final class RecipeDiscoverer {
         Map<ResourceLocation, String> failures = new HashMap<>();
         return work.forEach(manager.getRecipes(), holder -> work.submit("recipe", holder.id().toString(), () -> {
             try {
-                captureRecipe(holder, registries, adapters).ifPresent(recipes::add);
+                captureRecipes(holder, registries, adapters, recipes, failures);
             } catch (RuntimeException | LinkageError exception) {
                 // Never fall back to item-only capture after a fluid adapter fails.
                 failures.put(holder.id(), exception.getClass().getName() + ": " + exception.getMessage());
@@ -50,28 +49,36 @@ public final class RecipeDiscoverer {
         })).thenApply(ignored -> new DiscoveryResult(recipes, failures));
     }
 
-    private static Optional<RecipeInput> captureRecipe(RecipeHolder<?> holder, HolderLookup.Provider registries,
-                                                       List<RecipeAdapter> adapters) {
-        RecipeAdapter.Contents contents = null;
+    private static void captureRecipes(RecipeHolder<?> holder, HolderLookup.Provider registries,
+                                       List<RecipeAdapter> adapters, List<RecipeInput> recipes,
+                                       Map<ResourceLocation, String> failures) {
+        List<RecipeAdapter.Contents> routes = null;
         for (var adapter : adapters) {
             var supported = adapter.read(holder, registries);
             if (supported.isPresent()) {
-                contents = supported.get();
+                routes = supported.get();
                 break;
             }
         }
-        if (contents == null) {
+        if (routes == null) {
             var output = holder.value().getResultItem(registries);
-            if (output.isEmpty()) return Optional.empty();
+            if (output.isEmpty()) return;
             var items = holder.value().getIngredients().stream().filter(ingredient -> !ingredient.isEmpty())
                     .map(ingredient -> new SizedIngredient(ingredient, 1)).toList();
-            contents = new RecipeAdapter.Contents(items, List.of(),
-                    List.of(new RecipeAdapter.ItemResult(output, 1)), List.of());
+            routes = List.of(RecipeAdapter.direct(items, List.of(),
+                    List.of(new RecipeAdapter.ItemResult(output, 1)), List.of()));
         }
-        List<RecipeOutput> outputs = captureOutputs(contents);
-        if (outputs.isEmpty()) return Optional.empty();
-        return Optional.of(new RecipeInput(holder.id(), holder.value().getType(), outputs,
-                captureItems(contents.items()), captureFluids(contents.fluids())));
+        for (var contents : routes) {
+            try {
+                List<RecipeOutput> outputs = captureOutputs(contents);
+                if (outputs.isEmpty()) continue;
+                recipes.add(new RecipeInput(holder.id(), holder.value().getType(), outputs,
+                        captureItems(contents.items()), captureFluids(contents.fluids()), contents.route()));
+            } catch (RuntimeException | LinkageError exception) {
+                failures.merge(holder.id(), contents.route().id() + ": " + exception.getClass().getName()
+                        + ": " + exception.getMessage(), (first, next) -> first + "; " + next);
+            }
+        }
     }
 
     private static List<RecipeOutput> captureOutputs(RecipeAdapter.Contents contents) {

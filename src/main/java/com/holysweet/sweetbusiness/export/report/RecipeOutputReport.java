@@ -24,15 +24,19 @@ public final class RecipeOutputReport implements ExportReport {
     public Optional<ExportData> snapshot(MinecraftServer server) {
         return ValuationEngine.getInstance().getCalculationInputs().map(inputs -> {
             List<List<?>> rows = new ArrayList<>();
-            inputs.recipes().stream().sorted(Comparator.comparing(recipe -> recipe.id().toString())).forEach(recipe -> {
+            inputs.recipes().stream().sorted(Comparator.comparing(recipe -> recipe.key().toString())).forEach(recipe -> {
+                var properties = inputs.processing().properties(recipe);
                 for (var output : recipe.outputs()) {
                     rows.add(List.of(recipe.id().toString(), String.valueOf(BuiltInRegistries.RECIPE_TYPE.getKey(recipe.type())),
+                            recipe.route().id().toString(), recipe.route().heat().name(), properties.techTier(),
+                            properties.isManual() ? "manual" : "industrial", properties.source().name(), properties.matchedRule(),
                             output instanceof FluidOutput ? "fluid" : "item",
                             UnresolvedImpactEvaluator.resourceId(output.resource()).toString(), output.amount(),
                             output instanceof FluidOutput ? "mB" : "items", recipe.outputs().size(), 1.0 / recipe.outputs().size()));
                 }
             });
-            return new ExportData(List.of("recipe_id", "recipe_type", "resource_type", "resource_id", "expected_yield",
+            return new ExportData(List.of("recipe_id", "recipe_type", "route_id", "heat", "processing_tier", "processing_type",
+                    "rule_source", "rule", "resource_type", "resource_id", "expected_yield",
                     "yield_unit", "distinct_outputs", "budget_share"), rows);
         });
     }

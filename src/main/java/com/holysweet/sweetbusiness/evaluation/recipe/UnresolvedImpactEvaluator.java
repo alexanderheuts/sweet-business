@@ -3,6 +3,7 @@ package com.holysweet.sweetbusiness.evaluation.recipe;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidResource;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeKey;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 
@@ -29,8 +30,8 @@ public final class UnresolvedImpactEvaluator {
     public record ResourceImpact(RecipeResource resource, boolean hasProductionRecipe,
                                  int directBlockedRecipes, int downstreamAffectedItems, int downstreamAffectedFluids) {}
 
-    public static List<ResourceImpact> evaluate(Map<ResourceLocation, BlockedRecipe> recipes, Set<RecipeResource> outputs) {
-        Map<RecipeResource, Set<ResourceLocation>> dependents = new HashMap<>();
+    public static List<ResourceImpact> evaluate(Map<RecipeKey, BlockedRecipe> recipes, Set<RecipeResource> outputs) {
+        Map<RecipeResource, Set<RecipeKey>> dependents = new HashMap<>();
         recipes.forEach((id, recipe) -> recipe.ingredients().forEach(resource ->
                 dependents.computeIfAbsent(resource, ignored -> new HashSet<>()).add(id)));
         List<ResourceImpact> impacts = new ArrayList<>();
@@ -49,7 +50,8 @@ public final class UnresolvedImpactEvaluator {
             visited.remove(candidate);
             int items = (int) visited.stream().filter(ItemResource.class::isInstance).count();
             int fluids = visited.size() - items;
-            impacts.add(new ResourceImpact(candidate, outputs.contains(candidate), direct.size(), items, fluids));
+            impacts.add(new ResourceImpact(candidate, outputs.contains(candidate),
+                    (int) direct.stream().map(RecipeKey::recipe).distinct().count(), items, fluids));
         });
         impacts.sort(Comparator.comparingInt((ResourceImpact impact) ->
                         impact.downstreamAffectedItems() + impact.downstreamAffectedFluids()).reversed()

@@ -2,9 +2,10 @@ package com.holysweet.sweetbusiness.export.report;
 
 import com.holysweet.sweetbusiness.export.ExportData;
 import com.holysweet.sweetbusiness.export.ExportReport;
+import com.holysweet.sweetbusiness.export.ProcessingDetails;
+import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
-import com.holysweet.sweetbusiness.util.Constants;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 
@@ -37,6 +38,7 @@ public final class ValuationReport implements ExportReport {
                         value.isKnown() ? value.depth() : "", value.isKnown() ? value.techLevel() : "",
                         value.isKnown() ? value.isBulkFarmable() : "", value.isConfigOverride(),
                         step == null ? "" : step.source(), step == null ? "" : step.detail()));
+                row.addAll(ProcessingDetails.cells(step));
                 for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
                     var result = manufacturing.atTier(tier);
                     ItemValuation cost = result.getValuation(item);
@@ -44,15 +46,18 @@ public final class ValuationReport implements ExportReport {
                     row.addAll(List.of(cost.isKnown() ? cost.value() : "", cost.isKnown() ? cost.calculatedCost() : "",
                             cost.isKnown() ? cost.depth() : "", cost.isKnown() ? cost.techLevel() : "",
                             source == null ? "" : source.source(), source == null ? "" : source.detail()));
+                    row.addAll(ProcessingDetails.cells(source));
                 }
                 rows.add(row);
             });
             List<String> columns = new ArrayList<>(List.of("item_id", "baseline_value", "baseline_calculated_cost", "baseline_depth",
                     "tier", "bulk_farmable", "config_override", "source", "source_detail"));
+            columns.addAll(ProcessingDetails.columns("baseline_"));
             for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
                 String prefix = "manufacturing_t" + tier + "_";
                 columns.addAll(List.of(prefix + "cost", prefix + "calculated_cost", prefix + "depth",
                         prefix + "route_tier", prefix + "source", prefix + "source_detail"));
+                columns.addAll(ProcessingDetails.columns(prefix));
             }
             return new ExportData(columns, rows);
         });

@@ -11,6 +11,7 @@ import com.holysweet.sweetbusiness.discovery.entity.EntityLootDiscoverer;
 import com.holysweet.sweetbusiness.discovery.fluid.FluidDiscoverer;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeDiscoverer;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemOutput;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeKey;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer;
 import com.holysweet.sweetbusiness.discovery.renewable.CropDiscoverer;
@@ -23,6 +24,8 @@ import com.holysweet.sweetbusiness.discovery.worldgen.WorldGenDiscoverer;
 import com.holysweet.sweetbusiness.evaluation.block.TierResolver;
 import com.holysweet.sweetbusiness.evaluation.entity.EntityEvaluator;
 import com.holysweet.sweetbusiness.evaluation.entity.EntityTierEvaluator.EntityTier;
+import com.holysweet.sweetbusiness.evaluation.recipe.ProcessingRouteEvaluator.Settings;
+import com.holysweet.sweetbusiness.evaluation.recipe.ProcessingRouteEvaluator;
 import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator.CropEvaluation;
 import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator;
 import com.holysweet.sweetbusiness.evaluation.renewable.TreeEvaluator.TreeEvaluation;
@@ -90,6 +93,7 @@ public final class EconomyBuilder {
         private EntityDiscoverer.DiscoveryResult entities;
         private Map<EntityType<?>, EntityTier> entityTiers;
         private ProcessingSettings processing;
+        private Settings routeSettings;
         private List<ServerLevel> levels;
         private WorldGenDiscoverer.DiscoveryResult worldgen;
         private BlockPlacementDiscoverer.DiscoveryResult placements;
@@ -111,7 +115,8 @@ public final class EconomyBuilder {
 
         private CompletableFuture<EconomyInputs> prepare() {
             return stages.apply("Configuration").submit("capture configuration", () -> {
-                processing = captureProcessingSettings(RecipeTypeDiscoverer.discoverRecipeTypes(server));
+                routeSettings = RecipeIntegrations.processingSettings();
+                processing = captureProcessingSettings(RecipeTypeDiscoverer.discoverRecipeTypes(server), routeSettings);
                 collectConfiguredAnchors(ValuationConfig.BASE_TAGS.get(), true, configuredAnchors);
                 collectConfiguredAnchors(ValuationConfig.BASE_ITEMS.get(), false, configuredAnchors);
                 levels = selectWorldgenLevels(server);
@@ -159,8 +164,9 @@ public final class EconomyBuilder {
                         mobDrops = EntityDropEvaluator.evaluateDropSources(entityTiers, entityLoot, ValuationConfig.MOB_XP_VALUE_MULTIPLIER.get());
                         return null;
                     }))
-                    .thenCompose(ignored -> RecipeDiscoverer.discover(server.getRecipeManager(), server.registryAccess(), RecipeIntegrations.adapters(),
+                    .thenCompose(ignored -> RecipeDiscoverer.discover(server.getRecipeManager(), server.registryAccess(), RecipeIntegrations.adapters(server.overworld()),
                             stages.apply("Recipes"))).thenAccept(result -> recipes = result)
+                    .thenCompose(ignored -> evaluateRecipeRoutes())
                     .thenCompose(ignored -> TreeDiscoverer.discoverTrees(server.overworld(), stages.apply("Trees")))
                     .thenCompose(result -> stages.apply("Tree evaluation").submit("tree evaluation", () -> {
                         Set<Item> craftableItems = new HashSet<>();
@@ -174,6 +180,16 @@ public final class EconomyBuilder {
                         return null;
                     }))
                     .thenCompose(ignored -> stages.apply("Inputs").submit("capture immutable calculation inputs", this::inputs));
+        }
+
+        private CompletableFuture<Void> evaluateRecipeRoutes() {
+            var work = stages.apply("Processing routes");
+            Map<RecipeKey, RecipeTypeProperties> resolved = new HashMap<>();
+            return work.forEach(recipes.recipes(), recipe -> work.submit("route", recipe.key().toString(), () -> {
+                resolved.put(recipe.key(), ProcessingRouteEvaluator.evaluate(recipe,
+                        processing.properties(recipe.type()), routeSettings));
+                return null;
+            })).thenAccept(ignored -> processing = processing.withRoutes(resolved));
         }
 
         private EconomyInputs inputs() {
@@ -212,11 +228,14 @@ public final class EconomyBuilder {
         return List.copyOf(levels);
     }
 
-    static ProcessingSettings captureProcessingSettings(Map<RecipeType<?>, RecipeTypeProperties> rules) {
+    static ProcessingSettings captureProcessingSettings(Map<RecipeType<?>, RecipeTypeProperties> rules, Settings settings) {
+        rules = new HashMap<>(rules);
+        rules.replaceAll((type, properties) -> settings.typeDefaults().getOrDefault(
+                BuiltInRegistries.RECIPE_TYPE.getKey(type), properties));
         Map<Integer, Double> tierBonuses = new HashMap<>();
         ValuationConfig.TIER_PROCESSING_BONUSES.forEach((tier, bonus) -> tierBonuses.put(tier, bonus.get()));
         return new ProcessingSettings(rules, RecipeTypeDiscoverer.getDefaultProperties(),
-                ValuationConfig.BASE_PROCESSING_BONUS.get(), ValuationConfig.MANUAL_PROCESSING_BONUS.get(), tierBonuses);
+                ValuationConfig.BASE_PROCESSING_BONUS.get(), ValuationConfig.MANUAL_PROCESSING_BONUS.get(), tierBonuses, Map.of());
     }
 
     private record BlockPlan(Block block, BlockAnchors anchor) {}

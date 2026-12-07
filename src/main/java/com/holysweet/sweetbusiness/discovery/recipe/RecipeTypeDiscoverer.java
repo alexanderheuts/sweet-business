@@ -7,6 +7,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.crafting.RecipeType;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class RecipeTypeDiscoverer {
@@ -15,6 +16,7 @@ public final class RecipeTypeDiscoverer {
 
     public enum TierSource {
         OVERRIDE,
+        INTEGRATION,
         NAMESPACE,
         GLOBAL_DEFAULT
     }
@@ -64,16 +66,21 @@ public final class RecipeTypeDiscoverer {
     }
 
     private static Map<ResourceLocation, RecipeTypeProperties> parseOverrides() {
-        Map<ResourceLocation, RecipeTypeProperties> overrides = new HashMap<>();
-        for (String entry : TierConfig.RECIPE_TYPE_OVERRIDES.get()) {
-            String[] parts = entry.split(":", -1);
-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(parts[0], parts[1]);
-            overrides.put(id, parseProperties(parts, 2, TierSource.OVERRIDE, id.toString()));
-        }
-        return overrides;
+        return parseTypeRules(TierConfig.RECIPE_TYPE_OVERRIDES.get(), TierSource.OVERRIDE, "");
     }
 
-    private static RecipeTypeProperties parseProperties(String[] parts, int tierIndex, TierSource source, String matchedRule) {
+    public static Map<ResourceLocation, RecipeTypeProperties> parseTypeRules(List<? extends String> entries,
+                                                                           TierSource source, String rulePrefix) {
+        Map<ResourceLocation, RecipeTypeProperties> rules = new HashMap<>();
+        for (String entry : entries) {
+            String[] parts = entry.split(":", -1);
+            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(parts[0], parts[1]);
+            rules.put(id, parseProperties(parts, 2, source, rulePrefix + id));
+        }
+        return Map.copyOf(rules);
+    }
+
+    public static RecipeTypeProperties parseProperties(String[] parts, int tierIndex, TierSource source, String matchedRule) {
         return new RecipeTypeProperties(Integer.parseInt(parts[tierIndex]), source, matchedRule,
                 "manual".equals(parts[tierIndex + 1]));
     }

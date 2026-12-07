@@ -3,6 +3,7 @@ package com.holysweet.sweetbusiness.export.report;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidResource;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeKey;
 import com.holysweet.sweetbusiness.evaluation.recipe.UnresolvedImpactEvaluator.BlockedRecipe;
 import com.holysweet.sweetbusiness.evaluation.recipe.UnresolvedImpactEvaluator;
 import com.holysweet.sweetbusiness.export.ExportData;
@@ -13,7 +14,6 @@ import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import com.holysweet.sweetbusiness.valuation.ValueMath;
 import com.holysweet.sweetbusiness.valuation.recipe.ProductionGraph;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 
 import java.util.ArrayList;
@@ -43,7 +43,7 @@ public final class UnresolvedReport implements ExportReport {
         Map<RecipeResource, ItemValuation> values = new HashMap<>();
         result.itemValues().forEach((item, value) -> values.put(new ItemResource(item), value));
         result.fluidValues().forEach((fluid, value) -> values.put(new FluidResource(fluid), value.valuation()));
-        Map<ResourceLocation, BlockedRecipe> blockedRecipes = new HashMap<>();
+        Map<RecipeKey, BlockedRecipe> blockedRecipes = new HashMap<>();
         Set<RecipeResource> outputs = new HashSet<>();
         for (var production : ProductionGraph.collect(inputs)) {
             outputs.addAll(production.outputs());

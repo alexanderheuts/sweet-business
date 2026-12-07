@@ -1,16 +1,17 @@
 package com.holysweet.sweetbusiness.valuation;
 
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeKey;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
 import com.holysweet.sweetbusiness.evaluation.entity.EntityTierEvaluator.EntityTier;
 import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator.CropEvaluation;
 import com.holysweet.sweetbusiness.evaluation.renewable.TreeEvaluator.TreeEvaluation;
-import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator;
-import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator.TreeValue;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorSource;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator.DropAnchor;
-import com.holysweet.sweetbusiness.valuation.recipe.ProcessingTax;
 import com.holysweet.sweetbusiness.valuation.fluid.FluidInputs;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
+import com.holysweet.sweetbusiness.valuation.recipe.ProcessingTax;
+import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator.TreeValue;
+import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
@@ -62,9 +63,10 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
 
     public record ProcessingSettings(Map<RecipeType<?>, RecipeTypeProperties> rules,
                                      RecipeTypeProperties defaults, double baseBonus, double manualBonus,
-                                     Map<Integer, Double> tierBonuses) {
+                                     Map<Integer, Double> tierBonuses, Map<RecipeKey, RecipeTypeProperties> routes) {
         public ProcessingSettings {
             rules = Map.copyOf(rules);
+            routes = Map.copyOf(routes);
             tierBonuses = Map.copyOf(tierBonuses);
         }
 
@@ -72,8 +74,16 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
             return rules.getOrDefault(type, defaults);
         }
 
-        public ProcessingTax tax(RecipeType<?> type) {
-            RecipeTypeProperties properties = properties(type);
+        public RecipeTypeProperties properties(RecipeInput recipe) {
+            return routes.getOrDefault(recipe.key(), properties(recipe.type()));
+        }
+
+        public ProcessingSettings withRoutes(Map<RecipeKey, RecipeTypeProperties> resolved) {
+            return new ProcessingSettings(rules, defaults, baseBonus, manualBonus, tierBonuses, resolved);
+        }
+
+        public ProcessingTax tax(RecipeInput recipe) {
+            RecipeTypeProperties properties = properties(recipe);
             return new ProcessingTax(baseBonus, tierBonuses.get(properties.techTier()),
                     properties.isManual() ? manualBonus : 0.0);
         }

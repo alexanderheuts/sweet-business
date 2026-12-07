@@ -75,7 +75,7 @@ public final class TierConfig {
         return validateProcessingRule(obj, 1);
     }
 
-    private static boolean validateRecipeTypeRule(Object obj) {
+    public static boolean validateRecipeTypeRule(Object obj) {
         return validateProcessingRule(obj, 2);
     }
 

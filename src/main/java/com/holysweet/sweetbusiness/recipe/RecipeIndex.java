@@ -3,6 +3,7 @@ package com.holysweet.sweetbusiness.recipe;
 import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemOutput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeKey;
 import com.holysweet.sweetbusiness.progression.CraftableSetCalculator.RecipeRequirements;
 
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -21,14 +22,14 @@ public final class RecipeIndex {
 
     private static volatile RecipeIndex instance = new RecipeIndex(Map.of(), Map.of());
 
-    private final Map<ResourceLocation, Set<ResourceLocation>> recipesByIngredient;
+    private final Map<ResourceLocation, Set<RecipeKey>> recipesByIngredient;
 
-    private final Map<ResourceLocation, RecipeRequirements> requirements;
+    private final Map<RecipeKey, RecipeRequirements> requirements;
 
-    private RecipeIndex(Map<ResourceLocation, Set<ResourceLocation>> recipesByIngredient,
-                        Map<ResourceLocation, RecipeRequirements> requirements) {
+    private RecipeIndex(Map<ResourceLocation, Set<RecipeKey>> recipesByIngredient,
+                        Map<RecipeKey, RecipeRequirements> requirements) {
         this.requirements = Map.copyOf(requirements);
-        Map<ResourceLocation, Set<ResourceLocation>> snapshot = new HashMap<>();
+        Map<ResourceLocation, Set<RecipeKey>> snapshot = new HashMap<>();
         recipesByIngredient.forEach((itemId, recipeIds) -> snapshot.put(itemId, Set.copyOf(recipeIds)));
         this.recipesByIngredient = Map.copyOf(snapshot);
     }
@@ -37,23 +38,23 @@ public final class RecipeIndex {
         return instance;
     }
 
-    public Set<ResourceLocation> getRecipesUsing(ResourceLocation itemId) {
+    public Set<RecipeKey> getRecipesUsing(ResourceLocation itemId) {
         return recipesByIngredient.getOrDefault(itemId, Set.of());
     }
 
-    public Optional<RecipeRequirements> getRequirements(ResourceLocation recipeId) {
+    public Optional<RecipeRequirements> getRequirements(RecipeKey recipeId) {
         return Optional.ofNullable(requirements.get(recipeId));
     }
 
     public static CompletableFuture<RecipeIndex> prepare(List<RecipeInput> recipes, DiscoveryWork work) {
-        Map<ResourceLocation, Set<ResourceLocation>> byIngredient = new HashMap<>();
-        Map<ResourceLocation, RecipeRequirements> requirements = new HashMap<>();
+        Map<ResourceLocation, Set<RecipeKey>> byIngredient = new HashMap<>();
+        Map<RecipeKey, RecipeRequirements> requirements = new HashMap<>();
         return work.forEach(recipes, recipe -> work.submit("recipe", recipe.id().toString(), () -> {
             var rule = readRequirements(recipe);
             rule.ifPresent(value -> {
-                requirements.put(recipe.id(), value);
+                requirements.put(recipe.key(), value);
                 value.ingredients().forEach(slot -> slot.forEach(item ->
-                        byIngredient.computeIfAbsent(item, ignored -> new HashSet<>()).add(recipe.id())));
+                        byIngredient.computeIfAbsent(item, ignored -> new HashSet<>()).add(recipe.key())));
             });
             return null;
         })).thenApply(ignored -> new RecipeIndex(byIngredient, requirements));

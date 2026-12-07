@@ -13,6 +13,7 @@ public class ModCommands {
                 .then(ValueCommand.register(buildContext))
                 .then(TraceCommand.register(buildContext))
                 .then(RecipeTypesCommand.register())
+                .then(RecipeRoutesCommand.register())
                 .then(LedgerCommand.register())
                 .then(ContractCommand.register())
                 .then(EntitiesCommand.register())

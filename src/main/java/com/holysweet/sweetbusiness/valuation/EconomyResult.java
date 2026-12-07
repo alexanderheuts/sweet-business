@@ -1,5 +1,7 @@
 package com.holysweet.sweetbusiness.valuation;
 
+import com.holysweet.sweetbusiness.discovery.recipe.ProcessingRoute;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
 import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
 import javax.annotation.Nullable;
 import net.minecraft.world.item.Item;
@@ -38,8 +40,11 @@ public record EconomyResult(Map<Item, ItemValuation> itemValues, Map<Item, Ancho
 
     public record FluidUse(Fluid fluid, int amount, double cost, @Nullable ProductionPath path) {}
 
+    public record RecipeProcessing(ProcessingRoute route, RecipeTypeProperties properties) {}
+
     public record SourceStep(String source, String detail, double outputCount,
-                             double markupPercentage, List<IngredientUse> ingredients, List<FluidUse> fluids, int outputShares) {
+                             double markupPercentage, List<IngredientUse> ingredients, List<FluidUse> fluids,
+                             int outputShares, @Nullable RecipeProcessing processing) {
         public SourceStep {
             ingredients = List.copyOf(ingredients);
             fluids = List.copyOf(fluids);
@@ -47,12 +52,12 @@ public record EconomyResult(Map<Item, ItemValuation> itemValues, Map<Item, Ancho
 
         public SourceStep(String source, String detail, double outputCount,
                           double markupPercentage, List<IngredientUse> ingredients, List<FluidUse> fluids) {
-            this(source, detail, outputCount, markupPercentage, ingredients, fluids, 1);
+            this(source, detail, outputCount, markupPercentage, ingredients, fluids, 1, null);
         }
 
         public SourceStep(String source, String detail, double outputCount,
                           double markupPercentage, List<IngredientUse> ingredients) {
-            this(source, detail, outputCount, markupPercentage, ingredients, List.of(), 1);
+            this(source, detail, outputCount, markupPercentage, ingredients, List.of(), 1, null);
         }
     }
 

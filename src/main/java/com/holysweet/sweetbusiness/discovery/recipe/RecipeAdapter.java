@@ -13,16 +13,21 @@ import java.util.Optional;
 /** Reads mod-specific recipes; common discovery captures the returned stacks immediately. */
 public interface RecipeAdapter {
     // Empty means unsupported recipe type; invalid supported recipes should throw and be reported.
-    Optional<Contents> read(RecipeHolder<?> recipe, HolderLookup.Provider registries);
+    Optional<List<Contents>> read(RecipeHolder<?> recipe, HolderLookup.Provider registries);
 
     record Contents(List<SizedIngredient> items, List<SizedFluidIngredient> fluids,
-                    List<ItemResult> itemOutputs, List<FluidStack> fluidOutputs) {
+                    List<ItemResult> itemOutputs, List<FluidStack> fluidOutputs, ProcessingRoute route) {
         public Contents {
             items = List.copyOf(items);
             fluids = List.copyOf(fluids);
             itemOutputs = List.copyOf(itemOutputs);
             fluidOutputs = fluidOutputs.stream().map(FluidStack::copy).toList();
         }
+    }
+
+    static Contents direct(List<SizedIngredient> items, List<SizedFluidIngredient> fluids,
+                           List<ItemResult> outputs, List<FluidStack> fluidOutputs) {
+        return new Contents(items, fluids, outputs, fluidOutputs, ProcessingRoute.DIRECT);
     }
 
     record ItemResult(ItemStack stack, double chance) {

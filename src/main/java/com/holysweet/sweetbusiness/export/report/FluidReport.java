@@ -3,6 +3,7 @@ package com.holysweet.sweetbusiness.export.report;
 import com.holysweet.sweetbusiness.evaluation.fluid.FluidEvaluator;
 import com.holysweet.sweetbusiness.export.ExportData;
 import com.holysweet.sweetbusiness.export.ExportReport;
+import com.holysweet.sweetbusiness.export.ProcessingDetails;
 import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
@@ -27,10 +28,12 @@ public final class FluidReport implements ExportReport {
             List<String> columns = new ArrayList<>(List.of("fluid_id", "value_per_bucket", "calculated_value_per_bucket",
                     "depth", "tier", "config_override", "source", "source_detail", "naturally_available",
                     "supports_source_renewal", "bucket_item", "discovery_failures"));
+            columns.addAll(ProcessingDetails.columns("baseline_"));
             for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
                 String prefix = "manufacturing_t" + tier + "_";
                 columns.addAll(List.of(prefix + "value_per_bucket", prefix + "calculated_value_per_bucket",
                         prefix + "depth", prefix + "route_tier", prefix + "source", prefix + "source_detail"));
+                columns.addAll(ProcessingDetails.columns(prefix));
             }
             List<List<?>> rows = new ArrayList<>();
             var discovery = economy.inputs().fluids().discovery();
@@ -51,6 +54,7 @@ public final class FluidReport implements ExportReport {
                                         : FluidEvaluator.sourceRenewal(properties).name(),
                                 properties.bucket() == null ? "" : BuiltInRegistries.ITEM.getKey(properties.bucket()).toString(),
                                 String.join(";", discovery.failures().getOrDefault(fluid, java.util.Set.of()).stream().sorted().toList())));
+                        row.addAll(ProcessingDetails.cells(anchor == null ? null : anchor.step()));
                         for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
                             var value = economy.manufacturing().atTier(tier).fluidValues().get(fluid);
                             row.addAll(List.of(value == null ? "" : value.valuation().value(),
@@ -58,6 +62,7 @@ public final class FluidReport implements ExportReport {
                                     value == null ? "" : value.valuation().depth(),
                                     value == null ? "" : value.valuation().techLevel(),
                                     value == null ? "" : value.source().type(), value == null ? "" : value.source().detail()));
+                            row.addAll(ProcessingDetails.cells(value == null ? null : value.step()));
                         }
                         rows.add(row);
                     });

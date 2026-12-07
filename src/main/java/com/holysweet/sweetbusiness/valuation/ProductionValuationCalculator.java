@@ -13,6 +13,7 @@ import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorSource;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.FluidUse;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.IngredientUse;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.ProductionPath;
+import com.holysweet.sweetbusiness.valuation.EconomyResult.RecipeProcessing;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.SourceStep;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator;
 import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
@@ -145,7 +146,8 @@ final class ProductionValuationCalculator {
         int iterations = shortestPath ? runBaselineStages(renewableAnchors)
                 : runManufacturingCostLoop(inputs.crops(), renewableAnchors, worldgenAnchors);
         int unresolved = (int) inputs.recipes().stream()
-                .filter(recipe -> recipe.outputs().stream().anyMatch(output -> !outputValuation(output).isKnown())).count();
+                .filter(recipe -> recipe.outputs().stream().anyMatch(output -> !outputValuation(output).isKnown()))
+                .map(RecipeInput::id).distinct().count();
         return new EconomyResult(itemValues, anchorSources, sourceSteps, fluidValues, iterations, unresolved);
     }
 
@@ -321,8 +323,8 @@ final class ProductionValuationCalculator {
         boolean changed = true;
         int iteration = 0;
         List<RecipeInput> recipes = inputs.recipes().stream()
-                .filter(recipe -> withinTier(inputs.processing().properties(recipe.type()).techTier()))
-                .sorted(Comparator.comparing(recipe -> recipe.id().toString())).toList();
+                .filter(recipe -> withinTier(inputs.processing().properties(recipe).techTier()))
+                .sorted(Comparator.comparing(recipe -> recipe.key().toString())).toList();
         while (changed && iteration < Constants.ENGINE_MAX_ITERATIONS) {
             CalculationCancellation.check();
             changed = updateManufacturingHarvests(worldgenAnchors);
@@ -389,7 +391,7 @@ final class ProductionValuationCalculator {
 
     private int runBaselineLoop(Set<Item> renewableAnchors) {
         List<RecipeInput> recipes = inputs.recipes().stream()
-                .sorted(Comparator.comparing(recipe -> recipe.id().toString())).toList();
+                .sorted(Comparator.comparing(recipe -> recipe.key().toString())).toList();
         int existingDepth = itemValues.values().stream().mapToInt(ItemValuation::depth).max().orElse(0);
         existingDepth = Math.max(existingDepth, fluidValues.values().stream()
                 .mapToInt(value -> value.valuation().depth()).max().orElse(0));
@@ -443,7 +445,7 @@ final class ProductionValuationCalculator {
 
     private boolean updateRecipeManufacturingCost(RecipeInput recipe, Set<Item> renewableAnchors, Set<Item> bulkRenewableItems) {
         if (recipe.outputs().stream().noneMatch(output -> canUpdateOutput(output, renewableAnchors))) return false;
-        var properties = inputs.processing().properties(recipe.type());
+        var properties = inputs.processing().properties(recipe);
         if (!withinTier(properties.techTier())) return false;
 
         int depthLimit = shortestPath ? ingredientDepthLimit(recipe) : Integer.MAX_VALUE;
@@ -472,7 +474,7 @@ final class ProductionValuationCalculator {
             bulk &= selected.isBulkFarmable();
         }
         if (!ValueMath.isUsable(totalValue)) return false;
-        var tax = inputs.processing().tax(recipe.type());
+        var tax = inputs.processing().tax(recipe);
         // Every distinct output gets one share, including outputs whose existing anchor stays fixed.
         double share = tax.calculateUnitValue(totalValue, recipe.outputs().size());
         boolean changed = false;
@@ -485,7 +487,8 @@ final class ProductionValuationCalculator {
                     && bulkRenewableItems.contains(item.item());
             ItemValuation candidate = new ItemValuation(value, depth + 1, tier, outputBulk);
             SourceStep step = new SourceStep("recipe", recipe.id().toString(), output.amount(),
-                    tax.totalPercentage(), selectedItems, selectedFluids, recipe.outputs().size());
+                    tax.totalPercentage(), selectedItems, selectedFluids, recipe.outputs().size(),
+                    new RecipeProcessing(recipe.route(), properties));
             changed |= switch (output) {
                 case ItemOutput item -> updateProductionValue(item.item(), candidate, step, itemValues.get(item.item()));
                 case FluidOutput fluid -> updateFluidValue(fluid.fluid(), candidate, step);
@@ -747,7 +750,10 @@ final class ProductionValuationCalculator {
 
     private static boolean prefersStep(SourceStep candidate, SourceStep existing) {
         if (existing == null) return true;
-        int order = (candidate.source() + ":" + candidate.detail()).compareTo(existing.source() + ":" + existing.detail());
+        String candidateRoute = candidate.processing() == null ? "" : candidate.processing().route().id().toString();
+        String existingRoute = existing.processing() == null ? "" : existing.processing().route().id().toString();
+        int order = (candidate.source() + ":" + candidate.detail() + "@" + candidateRoute)
+                .compareTo(existing.source() + ":" + existing.detail() + "@" + existingRoute);
         return order < 0 || order == 0 && !candidate.equals(existing);
     }
 

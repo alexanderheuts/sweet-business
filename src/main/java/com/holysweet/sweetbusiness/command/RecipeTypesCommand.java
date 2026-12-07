@@ -1,8 +1,8 @@
 package com.holysweet.sweetbusiness.command;
 
-import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.TierSource;
+import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -27,7 +27,8 @@ public class RecipeTypesCommand {
                 .then(Commands.literal("source")
                         .then(sourceFilter("global", TierSource.GLOBAL_DEFAULT))
                         .then(sourceFilter("modid", TierSource.NAMESPACE))
-                        .then(sourceFilter("specific", TierSource.OVERRIDE)))
+                        .then(sourceFilter("specific", TierSource.OVERRIDE))
+                        .then(sourceFilter("integration", TierSource.INTEGRATION)))
                 .then(Commands.literal("mod")
                         .then(Commands.argument("modid", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(
@@ -88,6 +89,7 @@ public class RecipeTypesCommand {
             case GLOBAL_DEFAULT -> "global";
             case NAMESPACE -> "modid";
             case OVERRIDE -> "specific";
+            case INTEGRATION -> "integration";
         };
     }
 }

@@ -1,5 +1,6 @@
 package com.holysweet.sweetbusiness.progression;
 
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeKey;
 import com.holysweet.sweetbusiness.recipe.RecipeIndex;
 import net.minecraft.resources.ResourceLocation;
 
@@ -29,15 +30,15 @@ public final class CraftableSetCalculator {
     }
 
     public static Set<ResourceLocation> calculate(Set<ResourceLocation> discoveredItems, RecipeIndex index,
-            Function<ResourceLocation, Optional<RecipeRequirements>> recipeLookup) {
+            Function<RecipeKey, Optional<RecipeRequirements>> recipeLookup) {
         Set<ResourceLocation> availableItems = new HashSet<>(discoveredItems);
         var pendingItems = new ArrayDeque<>(discoveredItems);
-        Set<ResourceLocation> resolvedRecipes = new HashSet<>();
-        Map<ResourceLocation, Optional<RecipeRequirements>> requirements = new HashMap<>();
+        Set<RecipeKey> resolvedRecipes = new HashSet<>();
+        Map<RecipeKey, Optional<RecipeRequirements>> requirements = new HashMap<>();
 
         while (!pendingItems.isEmpty()) {
             ResourceLocation itemId = pendingItems.removeFirst();
-            for (ResourceLocation recipeId : index.getRecipesUsing(itemId)) {
+            for (RecipeKey recipeId : index.getRecipesUsing(itemId)) {
                 if (resolvedRecipes.contains(recipeId)) continue;
 
                 Optional<RecipeRequirements> recipe = requirements.computeIfAbsent(recipeId, recipeLookup);
