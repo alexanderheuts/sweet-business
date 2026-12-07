@@ -1,17 +1,17 @@
 package com.holysweet.sweetbusiness.export.report;
 
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidResource;
-import com.holysweet.sweetbusiness.evaluation.recipe.UnresolvedImpactEvaluator;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
 import com.holysweet.sweetbusiness.evaluation.recipe.UnresolvedImpactEvaluator.BlockedRecipe;
+import com.holysweet.sweetbusiness.evaluation.recipe.UnresolvedImpactEvaluator;
 import com.holysweet.sweetbusiness.export.ExportData;
 import com.holysweet.sweetbusiness.export.ExportReport;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs;
 import com.holysweet.sweetbusiness.valuation.EconomyResult;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
-import com.holysweet.sweetbusiness.valuation.ValueMath;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
+import com.holysweet.sweetbusiness.valuation.ValueMath;
 import com.holysweet.sweetbusiness.valuation.recipe.ProductionGraph;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -46,8 +46,11 @@ public final class UnresolvedReport implements ExportReport {
         Map<ResourceLocation, BlockedRecipe> blockedRecipes = new HashMap<>();
         Set<RecipeResource> outputs = new HashSet<>();
         for (var production : ProductionGraph.collect(inputs)) {
-            outputs.add(production.output());
-            if (values.getOrDefault(production.output(), ItemValuation.UNKNOWN).isKnown()) continue;
+            outputs.addAll(production.outputs());
+            Set<RecipeResource> unknownOutputs = new HashSet<>();
+            production.outputs().stream().filter(output -> !values.getOrDefault(output, ItemValuation.UNKNOWN).isKnown())
+                    .forEach(unknownOutputs::add);
+            if (unknownOutputs.isEmpty()) continue;
             Set<RecipeResource> blocked = new HashSet<>();
             for (var alternatives : production.ingredients()) {
                 if (alternatives.stream().anyMatch(resource ->
@@ -55,7 +58,7 @@ public final class UnresolvedReport implements ExportReport {
                 alternatives.stream().filter(resource -> !values.getOrDefault(resource, ItemValuation.UNKNOWN).isKnown())
                         .forEach(blocked::add);
             }
-            if (!blocked.isEmpty()) blockedRecipes.put(production.id(), new BlockedRecipe(production.output(), blocked));
+            if (!blocked.isEmpty()) blockedRecipes.put(production.id(), new BlockedRecipe(unknownOutputs, blocked));
         }
         List<List<?>> rows = new ArrayList<>();
         UnresolvedImpactEvaluator.evaluate(blockedRecipes, outputs).forEach(impact ->

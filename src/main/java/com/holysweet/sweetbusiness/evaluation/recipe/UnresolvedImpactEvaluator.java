@@ -1,8 +1,8 @@
 package com.holysweet.sweetbusiness.evaluation.recipe;
 
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 
@@ -19,8 +19,9 @@ public final class UnresolvedImpactEvaluator {
 
     private UnresolvedImpactEvaluator() {}
 
-    public record BlockedRecipe(RecipeResource output, Set<RecipeResource> ingredients) {
+    public record BlockedRecipe(Set<RecipeResource> outputs, Set<RecipeResource> ingredients) {
         public BlockedRecipe {
+            outputs = Set.copyOf(outputs);
             ingredients = Set.copyOf(ingredients);
         }
     }
@@ -40,8 +41,9 @@ public final class UnresolvedImpactEvaluator {
             pending.add(candidate);
             while (!pending.isEmpty()) {
                 for (var id : dependents.getOrDefault(pending.removeFirst(), Set.of())) {
-                    var output = recipes.get(id).output();
-                    if (visited.add(output)) pending.addLast(output);
+                    for (var output : recipes.get(id).outputs()) {
+                        if (visited.add(output)) pending.addLast(output);
+                    }
                 }
             }
             visited.remove(candidate);

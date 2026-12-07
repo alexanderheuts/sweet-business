@@ -16,12 +16,21 @@ public interface RecipeAdapter {
     Optional<Contents> read(RecipeHolder<?> recipe, HolderLookup.Provider registries);
 
     record Contents(List<SizedIngredient> items, List<SizedFluidIngredient> fluids,
-                    ItemStack itemOutput, FluidStack fluidOutput) {
+                    List<ItemResult> itemOutputs, List<FluidStack> fluidOutputs) {
         public Contents {
             items = List.copyOf(items);
             fluids = List.copyOf(fluids);
-            itemOutput = itemOutput.copy();
-            fluidOutput = fluidOutput.copy();
+            itemOutputs = List.copyOf(itemOutputs);
+            fluidOutputs = fluidOutputs.stream().map(FluidStack::copy).toList();
+        }
+    }
+
+    record ItemResult(ItemStack stack, double chance) {
+        public ItemResult {
+            stack = stack.copy();
+            if (!Double.isFinite(chance) || chance < 0 || chance > 1) {
+                throw new IllegalArgumentException("Output chance must be between zero and one");
+            }
         }
     }
 }

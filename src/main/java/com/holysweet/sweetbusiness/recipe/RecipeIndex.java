@@ -1,14 +1,12 @@
 package com.holysweet.sweetbusiness.recipe;
 
 import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemOutput;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
 import com.holysweet.sweetbusiness.progression.CraftableSetCalculator.RecipeRequirements;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.RecipeHolder;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,15 +45,15 @@ public final class RecipeIndex {
         return Optional.ofNullable(requirements.get(recipeId));
     }
 
-    public static CompletableFuture<RecipeIndex> prepare(MinecraftServer server, DiscoveryWork work) {
+    public static CompletableFuture<RecipeIndex> prepare(List<RecipeInput> recipes, DiscoveryWork work) {
         Map<ResourceLocation, Set<ResourceLocation>> byIngredient = new HashMap<>();
         Map<ResourceLocation, RecipeRequirements> requirements = new HashMap<>();
-        return work.forEach(server.getRecipeManager().getRecipes(), holder -> work.submit("recipe", holder.id().toString(), () -> {
-            var rule = readRequirements(server, holder);
+        return work.forEach(recipes, recipe -> work.submit("recipe", recipe.id().toString(), () -> {
+            var rule = readRequirements(recipe);
             rule.ifPresent(value -> {
-                requirements.put(holder.id(), value);
+                requirements.put(recipe.id(), value);
                 value.ingredients().forEach(slot -> slot.forEach(item ->
-                        byIngredient.computeIfAbsent(item, ignored -> new HashSet<>()).add(holder.id())));
+                        byIngredient.computeIfAbsent(item, ignored -> new HashSet<>()).add(recipe.id())));
             });
             return null;
         })).thenApply(ignored -> new RecipeIndex(byIngredient, requirements));
@@ -65,22 +63,22 @@ public final class RecipeIndex {
         instance = index;
     }
 
-    private static Optional<RecipeRequirements> readRequirements(MinecraftServer server, RecipeHolder<?> holder) {
-        ItemStack output = holder.value().getResultItem(server.registryAccess());
-        if (output.isEmpty()) return Optional.empty();
+    private static Optional<RecipeRequirements> readRequirements(RecipeInput recipe) {
+        Set<ResourceLocation> outputs = new HashSet<>();
+        recipe.outputs().forEach(output -> {
+            if (output instanceof ItemOutput item) outputs.add(BuiltInRegistries.ITEM.getKey(item.item()));
+        });
+        if (outputs.isEmpty()) return Optional.empty();
         List<Set<ResourceLocation>> ingredients = new ArrayList<>();
-        for (Ingredient ingredient : holder.value().getIngredients()) {
-            if (ingredient.isEmpty()) continue;
-            if (ingredient.hasNoItems()) return Optional.empty();
+        // Progression currently tracks items; fluid requirements remain valuation inputs only.
+        for (var ingredient : recipe.ingredients()) {
             Set<ResourceLocation> alternatives = new HashSet<>();
-            for (ItemStack stack : ingredient.getItems()) {
-                if (!stack.isEmpty()) alternatives.add(BuiltInRegistries.ITEM.getKey(stack.getItem()));
-            }
+            ingredient.alternatives().forEach(option -> alternatives.add(BuiltInRegistries.ITEM.getKey(option.item())));
             if (alternatives.isEmpty()) return Optional.empty();
             ingredients.add(alternatives);
         }
         if (ingredients.isEmpty()) return Optional.empty();
-        return Optional.of(new RecipeRequirements(BuiltInRegistries.ITEM.getKey(output.getItem()), ingredients));
+        return Optional.of(new RecipeRequirements(outputs, ingredients));
     }
 
     public static void clear() {

@@ -10,19 +10,30 @@ import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidType;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-public record RecipeInput(ResourceLocation id, RecipeType<?> type, RecipeOutput output,
+public record RecipeInput(ResourceLocation id, RecipeType<?> type, List<RecipeOutput> outputs,
                           List<IngredientInput> ingredients, List<FluidIngredientInput> fluidIngredients) {
 
     public RecipeInput {
+        Map<RecipeResource, Double> yields = new LinkedHashMap<>();
+        outputs.stream().filter(output -> output.amount() > 0)
+                .forEach(output -> yields.merge(output.resource(), output.amount(), Double::sum));
+        outputs = yields.entrySet().stream().<RecipeOutput>map(entry -> switch (entry.getKey()) {
+            case ItemResource item -> new ItemOutput(item.item(), entry.getValue());
+            case FluidResource fluid -> new FluidOutput(fluid.fluid(), entry.getValue());
+        }).toList();
+        if (outputs.isEmpty()) throw new IllegalArgumentException("Recipe must have a positive-yield output");
         ingredients = List.copyOf(ingredients);
         fluidIngredients = List.copyOf(fluidIngredients);
     }
-    public sealed interface RecipeOutput permits ItemOutput, FluidOutput {
-        int amount();
 
-        // Economic values are per item or per bucket; recipe fluid quantities remain in mB.
+    public sealed interface RecipeOutput permits ItemOutput, FluidOutput {
+        double amount();
+
+        // Output amounts are expected yields, in items or mB; fluid prices remain per bucket.
         double units();
 
         RecipeResource resource();
@@ -38,10 +49,10 @@ public record RecipeInput(ResourceLocation id, RecipeType<?> type, RecipeOutput 
         }
     }
 
-    public record ItemOutput(Item item, int amount) implements RecipeOutput {
+    public record ItemOutput(Item item, double amount) implements RecipeOutput {
         public ItemOutput {
             if (item == Items.AIR) throw new IllegalArgumentException("Item output cannot be air");
-            if (amount <= 0) throw new IllegalArgumentException("Item output amount must be positive");
+            if (!Double.isFinite(amount) || amount < 0) throw new IllegalArgumentException("Invalid expected item yield");
         }
 
         @Override
@@ -55,16 +66,16 @@ public record RecipeInput(ResourceLocation id, RecipeType<?> type, RecipeOutput 
         }
     }
 
-    public record FluidOutput(Fluid fluid, int amount) implements RecipeOutput {
+    public record FluidOutput(Fluid fluid, double amount) implements RecipeOutput {
         public FluidOutput {
             fluid = FluidDiscoverer.sourceFluid(fluid);
             if (fluid == Fluids.EMPTY) throw new IllegalArgumentException("Fluid output cannot be empty");
-            if (amount <= 0) throw new IllegalArgumentException("Fluid output amount must be positive");
+            if (!Double.isFinite(amount) || amount < 0) throw new IllegalArgumentException("Invalid expected fluid yield");
         }
 
         @Override
         public double units() {
-            return (double) amount / FluidType.BUCKET_VOLUME;
+            return amount / FluidType.BUCKET_VOLUME;
         }
 
         @Override

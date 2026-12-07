@@ -2,6 +2,7 @@ package com.holysweet.sweetbusiness.valuation.recipe;
 
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidResource;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemResource;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeOutput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeResource;
 import com.holysweet.sweetbusiness.util.CalculationCancellation;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs;
@@ -21,8 +22,9 @@ public final class ProductionGraph {
 
     private ProductionGraph() {}
 
-    public record Production(ResourceLocation id, RecipeResource output, List<Set<RecipeResource>> ingredients) {
+    public record Production(ResourceLocation id, Set<RecipeResource> outputs, List<Set<RecipeResource>> ingredients) {
         public Production {
+            outputs = Set.copyOf(outputs);
             ingredients = ingredients.stream().map(Set::copyOf).toList();
         }
     }
@@ -44,7 +46,8 @@ public final class ProductionGraph {
                 ingredient.alternatives().forEach(option -> alternatives.add(new FluidResource(option.fluid())));
                 slots.add(alternatives);
             });
-            if (!slots.isEmpty()) productions.add(new Production(recipe.id(), recipe.output().resource(), slots));
+            if (!slots.isEmpty()) productions.add(new Production(recipe.id(), recipe.outputs().stream()
+                    .map(RecipeOutput::resource).collect(java.util.stream.Collectors.toSet()), slots));
         });
         inputs.crops().forEach((seed, crop) -> {
             if (!crop.hasWorldgenSource()) crop.harvestItems().forEach(output -> addGrowth(productions, "crop", seed, output));
@@ -56,7 +59,7 @@ public final class ProductionGraph {
             if (properties.bucket() == null) return;
             var id = BuiltInRegistries.FLUID.getKey(fluid);
             productions.add(new Production(ResourceLocation.fromNamespaceAndPath("sweetbusiness",
-                    "bucket_filling/" + id.getNamespace() + "/" + id.getPath()), new ItemResource(properties.bucket()),
+                    "bucket_filling/" + id.getNamespace() + "/" + id.getPath()), Set.of(new ItemResource(properties.bucket())),
                     List.of(Set.of(new ItemResource(Items.BUCKET)), Set.of(new FluidResource(fluid)))));
         });
         return List.copyOf(productions);
@@ -68,6 +71,6 @@ public final class ProductionGraph {
         var outputId = BuiltInRegistries.ITEM.getKey(output);
         var id = ResourceLocation.fromNamespaceAndPath("sweetbusiness", kind + "_growth/"
                 + sourceId.getNamespace() + "/" + sourceId.getPath() + "/" + outputId.getNamespace() + "/" + outputId.getPath());
-        productions.add(new Production(id, new ItemResource(output), List.of(Set.of(new ItemResource(seed)))));
+        productions.add(new Production(id, Set.of(new ItemResource(output)), List.of(Set.of(new ItemResource(seed)))));
     }
 }

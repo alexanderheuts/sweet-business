@@ -1,13 +1,13 @@
 package com.holysweet.sweetbusiness.valuation;
 
-import net.minecraft.world.item.Item;
-import net.minecraft.world.level.material.Fluid;
 import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
 import javax.annotation.Nullable;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.material.Fluid;
 
 import java.util.HashMap;
-import java.util.Map;
 import java.util.List;
+import java.util.Map;
 
 public record EconomyResult(Map<Item, ItemValuation> itemValues, Map<Item, AnchorSource> anchorSources,
                             Map<Item, SourceStep> sourceSteps, Map<Fluid, FluidValue> fluidValues,
@@ -38,16 +38,21 @@ public record EconomyResult(Map<Item, ItemValuation> itemValues, Map<Item, Ancho
 
     public record FluidUse(Fluid fluid, int amount, double cost, @Nullable ProductionPath path) {}
 
-    public record SourceStep(String source, String detail, int outputCount,
-                             double markupPercentage, List<IngredientUse> ingredients, List<FluidUse> fluids) {
+    public record SourceStep(String source, String detail, double outputCount,
+                             double markupPercentage, List<IngredientUse> ingredients, List<FluidUse> fluids, int outputShares) {
         public SourceStep {
             ingredients = List.copyOf(ingredients);
             fluids = List.copyOf(fluids);
         }
 
-        public SourceStep(String source, String detail, int outputCount,
+        public SourceStep(String source, String detail, double outputCount,
+                          double markupPercentage, List<IngredientUse> ingredients, List<FluidUse> fluids) {
+            this(source, detail, outputCount, markupPercentage, ingredients, fluids, 1);
+        }
+
+        public SourceStep(String source, String detail, double outputCount,
                           double markupPercentage, List<IngredientUse> ingredients) {
-            this(source, detail, outputCount, markupPercentage, ingredients, List.of());
+            this(source, detail, outputCount, markupPercentage, ingredients, List.of(), 1);
         }
     }
 

@@ -16,8 +16,9 @@ public final class CraftableSetCalculator {
 
     private CraftableSetCalculator() {}
 
-    public record RecipeRequirements(ResourceLocation output, List<Set<ResourceLocation>> ingredients) {
+    public record RecipeRequirements(Set<ResourceLocation> outputs, List<Set<ResourceLocation>> ingredients) {
         public RecipeRequirements {
+            outputs = Set.copyOf(outputs);
             ingredients = ingredients.stream().map(Set::copyOf).toList();
         }
 
@@ -46,12 +47,13 @@ public final class CraftableSetCalculator {
                 }
 
                 RecipeRequirements rule = recipe.get();
-                if (availableItems.contains(rule.output())) {
+                if (availableItems.containsAll(rule.outputs())) {
                     resolvedRecipes.add(recipeId);
                 } else if (rule.isSatisfiedBy(availableItems)) {
                     resolvedRecipes.add(recipeId);
-                    availableItems.add(rule.output());
-                    pendingItems.addLast(rule.output());
+                    for (ResourceLocation output : rule.outputs()) {
+                        if (availableItems.add(output)) pendingItems.addLast(output);
+                    }
                 }
             }
         }

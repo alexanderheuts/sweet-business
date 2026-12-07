@@ -66,8 +66,8 @@ public final class BaselineMobAnchorResolver {
         private final Map<RecipeResource, List<Integer>> slotsUsingItem = new HashMap<>();
 
         private Reachability(EconomyInputs inputs, Map<RecipeResource, ItemValuation> knownValues) {
-            ProductionGraph.collect(inputs).forEach(production ->
-                    addProduction(production.output(), production.ingredients(), knownValues));
+            ProductionGraph.collect(inputs).forEach(production -> production.outputs().forEach(output ->
+                    addProduction(output, production.ingredients(), knownValues)));
         }
 
         private void addProduction(RecipeResource output, List<Set<RecipeResource>> ingredients, Map<RecipeResource, ItemValuation> knownValues) {

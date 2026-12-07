@@ -79,7 +79,7 @@ public final class EconomyBuildManager {
         LOGGER.info("Economy build scheduled after startup; discovery budget: 5 ms/tick.");
         broadcast(buildMessage());
         EconomyBuilder.prepare(server, build.queue::stage)
-                .thenCompose(inputs -> RecipeIndex.prepare(server, build.queue.stage("Progression recipes"))
+                .thenCompose(inputs -> RecipeIndex.prepare(inputs.recipes(), build.queue.stage("Progression recipes"))
                         .thenAccept(index -> {
                             build.recipes = index;
                             build.calculation = worker.submit(() -> calculate(build, inputs));

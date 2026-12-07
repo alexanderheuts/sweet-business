@@ -12,14 +12,16 @@ import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeOutput;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.neoforged.neoforge.common.crafting.SizedIngredient;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 public final class RecipeDiscoverer {
@@ -39,58 +41,7 @@ public final class RecipeDiscoverer {
         Map<ResourceLocation, String> failures = new HashMap<>();
         return work.forEach(manager.getRecipes(), holder -> work.submit("recipe", holder.id().toString(), () -> {
             try {
-                RecipeAdapter.Contents contents = null;
-                for (var adapter : adapters) {
-                    var supported = adapter.read(holder, registries);
-                    if (supported.isPresent()) {
-                        contents = supported.get();
-                        break;
-                    }
-                }
-                if (contents == null) {
-                    var recipe = holder.value();
-                    var output = recipe.getResultItem(registries);
-                    if (output.isEmpty()) return null;
-                    var items = recipe.getIngredients().stream().filter(ingredient -> !ingredient.isEmpty())
-                            .map(ingredient -> new SizedIngredient(ingredient, 1)).toList();
-                    contents = new RecipeAdapter.Contents(items, List.of(), output, FluidStack.EMPTY);
-                }
-                boolean itemOutput = !contents.itemOutput().isEmpty();
-                boolean fluidOutput = !contents.fluidOutput().isEmpty();
-                if (itemOutput == fluidOutput) {
-                    throw new IllegalArgumentException("Exactly one item or fluid output is supported");
-                }
-                RecipeOutput output;
-                if (itemOutput) {
-                    output = new ItemOutput(contents.itemOutput().getItem(), contents.itemOutput().getCount());
-                } else {
-                    if (!contents.fluidOutput().getComponentsPatch().isEmpty()) {
-                        throw new IllegalArgumentException("Component-sensitive fluid outputs are not supported");
-                    }
-                    output = new FluidOutput(contents.fluidOutput().getFluid(), contents.fluidOutput().getAmount());
-                }
-                List<IngredientInput> items = new ArrayList<>();
-                for (var ingredient : contents.items()) {
-                    List<IngredientOption> alternatives = new ArrayList<>();
-                    for (var stack : ingredient.ingredient().getItems()) {
-                        if (stack.isEmpty()) continue;
-                        Item remainder = stack.hasCraftingRemainingItem() ? stack.getCraftingRemainingItem().getItem() : null;
-                        alternatives.add(new IngredientOption(stack.getItem(), remainder));
-                    }
-                    items.add(new IngredientInput(alternatives, ingredient.count()));
-                }
-                List<FluidIngredientInput> fluids = new ArrayList<>();
-                for (var ingredient : contents.fluids()) {
-                    if (!ingredient.ingredient().isSimple()) {
-                        throw new IllegalArgumentException("Component-sensitive fluid ingredients are not supported");
-                    }
-                    List<FluidOption> alternatives = new ArrayList<>();
-                    for (var stack : ingredient.getFluids()) {
-                        if (!stack.isEmpty()) alternatives.add(new FluidOption(stack.getFluid(), stack.getAmount()));
-                    }
-                    fluids.add(new FluidIngredientInput(alternatives));
-                }
-                recipes.add(new RecipeInput(holder.id(), holder.value().getType(), output, items, fluids));
+                captureRecipe(holder, registries, adapters).ifPresent(recipes::add);
             } catch (RuntimeException | LinkageError exception) {
                 // Never fall back to item-only capture after a fluid adapter fails.
                 failures.put(holder.id(), exception.getClass().getName() + ": " + exception.getMessage());
@@ -98,4 +49,76 @@ public final class RecipeDiscoverer {
             return null;
         })).thenApply(ignored -> new DiscoveryResult(recipes, failures));
     }
+
+    private static Optional<RecipeInput> captureRecipe(RecipeHolder<?> holder, HolderLookup.Provider registries,
+                                                       List<RecipeAdapter> adapters) {
+        RecipeAdapter.Contents contents = null;
+        for (var adapter : adapters) {
+            var supported = adapter.read(holder, registries);
+            if (supported.isPresent()) {
+                contents = supported.get();
+                break;
+            }
+        }
+        if (contents == null) {
+            var output = holder.value().getResultItem(registries);
+            if (output.isEmpty()) return Optional.empty();
+            var items = holder.value().getIngredients().stream().filter(ingredient -> !ingredient.isEmpty())
+                    .map(ingredient -> new SizedIngredient(ingredient, 1)).toList();
+            contents = new RecipeAdapter.Contents(items, List.of(),
+                    List.of(new RecipeAdapter.ItemResult(output, 1)), List.of());
+        }
+        List<RecipeOutput> outputs = captureOutputs(contents);
+        if (outputs.isEmpty()) return Optional.empty();
+        return Optional.of(new RecipeInput(holder.id(), holder.value().getType(), outputs,
+                captureItems(contents.items()), captureFluids(contents.fluids())));
+    }
+
+    private static List<RecipeOutput> captureOutputs(RecipeAdapter.Contents contents) {
+        List<RecipeOutput> outputs = new ArrayList<>();
+        for (var result : contents.itemOutputs()) {
+            var stack = result.stack();
+            if (!stack.isEmpty() && result.chance() > 0) {
+                outputs.add(new ItemOutput(stack.getItem(), stack.getCount() * result.chance()));
+            }
+        }
+        for (var stack : contents.fluidOutputs()) {
+            if (stack.isEmpty()) continue;
+            if (!stack.getComponentsPatch().isEmpty()) {
+                throw new IllegalArgumentException("Component-sensitive fluid outputs are not supported");
+            }
+            outputs.add(new FluidOutput(stack.getFluid(), stack.getAmount()));
+        }
+        return outputs;
+    }
+
+    private static List<IngredientInput> captureItems(List<SizedIngredient> ingredients) {
+        List<IngredientInput> items = new ArrayList<>();
+        for (var ingredient : ingredients) {
+            List<IngredientOption> alternatives = new ArrayList<>();
+            for (var stack : ingredient.ingredient().getItems()) {
+                if (stack.isEmpty()) continue;
+                Item remainder = stack.hasCraftingRemainingItem() ? stack.getCraftingRemainingItem().getItem() : null;
+                alternatives.add(new IngredientOption(stack.getItem(), remainder));
+            }
+            items.add(new IngredientInput(alternatives, ingredient.count()));
+        }
+        return items;
+    }
+
+    private static List<FluidIngredientInput> captureFluids(List<SizedFluidIngredient> ingredients) {
+        List<FluidIngredientInput> fluids = new ArrayList<>();
+        for (var ingredient : ingredients) {
+            if (!ingredient.ingredient().isSimple()) {
+                throw new IllegalArgumentException("Component-sensitive fluid ingredients are not supported");
+            }
+            List<FluidOption> alternatives = new ArrayList<>();
+            for (var stack : ingredient.getFluids()) {
+                if (!stack.isEmpty()) alternatives.add(new FluidOption(stack.getFluid(), stack.getAmount()));
+            }
+            fluids.add(new FluidIngredientInput(alternatives));
+        }
+        return fluids;
+    }
+
 }

@@ -11,8 +11,8 @@ import com.holysweet.sweetbusiness.discovery.entity.EntityLootDiscoverer;
 import com.holysweet.sweetbusiness.discovery.fluid.FluidDiscoverer;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeDiscoverer;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemOutput;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer;
 import com.holysweet.sweetbusiness.discovery.renewable.CropDiscoverer;
 import com.holysweet.sweetbusiness.discovery.renewable.TreeDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.BlockPlacementDiscoverer;
@@ -23,12 +23,13 @@ import com.holysweet.sweetbusiness.discovery.worldgen.WorldGenDiscoverer;
 import com.holysweet.sweetbusiness.evaluation.block.TierResolver;
 import com.holysweet.sweetbusiness.evaluation.entity.EntityEvaluator;
 import com.holysweet.sweetbusiness.evaluation.entity.EntityTierEvaluator.EntityTier;
-import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator;
 import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator.CropEvaluation;
-import com.holysweet.sweetbusiness.evaluation.renewable.TreeEvaluator;
+import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator;
 import com.holysweet.sweetbusiness.evaluation.renewable.TreeEvaluator.TreeEvaluation;
+import com.holysweet.sweetbusiness.evaluation.renewable.TreeEvaluator;
 import com.holysweet.sweetbusiness.evaluation.worldgen.OreVolumeEvaluator;
 import com.holysweet.sweetbusiness.evaluation.worldgen.TerrainClassifier;
+import com.holysweet.sweetbusiness.integration.RecipeIntegrations;
 import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.util.TagResolver;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.BlockAnchors;
@@ -158,14 +159,14 @@ public final class EconomyBuilder {
                         mobDrops = EntityDropEvaluator.evaluateDropSources(entityTiers, entityLoot, ValuationConfig.MOB_XP_VALUE_MULTIPLIER.get());
                         return null;
                     }))
-                    .thenCompose(ignored -> RecipeDiscoverer.discover(server.getRecipeManager(), server.registryAccess(), List.of(),
+                    .thenCompose(ignored -> RecipeDiscoverer.discover(server.getRecipeManager(), server.registryAccess(), RecipeIntegrations.adapters(),
                             stages.apply("Recipes"))).thenAccept(result -> recipes = result)
                     .thenCompose(ignored -> TreeDiscoverer.discoverTrees(server.overworld(), stages.apply("Trees")))
                     .thenCompose(result -> stages.apply("Tree evaluation").submit("tree evaluation", () -> {
                         Set<Item> craftableItems = new HashSet<>();
-                        recipes.recipes().forEach(recipe -> {
-                            if (recipe.output() instanceof ItemOutput output) craftableItems.add(output.item());
-                        });
+                        recipes.recipes().forEach(recipe -> recipe.outputs().forEach(output -> {
+                            if (output instanceof ItemOutput item) craftableItems.add(item.item());
+                        }));
                         Set<ResourceLocation> naturalFeatures = new HashSet<>();
                         placements.sources().values().forEach(sources -> sources.forEach(source ->
                                 source.configuredFeatureId().ifPresent(naturalFeatures::add)));

@@ -1,7 +1,7 @@
 package com.holysweet.sweetbusiness.command;
 
-import com.holysweet.sweetbusiness.valuation.EconomyResult;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.SourceStep;
+import com.holysweet.sweetbusiness.valuation.EconomyResult;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -50,8 +50,10 @@ final class ProductionTrace {
         if (value.isConfigOverride()) send(source, String.format(Locale.ROOT,
                 "%s  Hard config anchor | Diagnostic cost: %.8f", indent, value.calculatedCost()));
         if (step.ingredients().isEmpty() && step.fluids().isEmpty()) return;
-        send(source, String.format(Locale.ROOT, "%s  Yield: %d%s | Processing markup: %.2f%%",
+        send(source, String.format(Locale.ROOT, "%s  Expected yield: %.5f%s | Processing markup: %.2f%%",
                 indent, step.outputCount(), fluid ? " mB" : " items", step.markupPercentage()));
+        if (step.outputShares() > 1) send(source, indent + "  Input budget share: 1/" + step.outputShares()
+                + " (distinct item/fluid outputs)");
         double inputCost = step.ingredients().stream().mapToDouble(EconomyResult.IngredientUse::cost).sum()
                 + step.fluids().stream().mapToDouble(EconomyResult.FluidUse::cost).sum();
         send(source, String.format(Locale.ROOT, "%s  Input cost after remainder credits: %.8f", indent, inputCost));

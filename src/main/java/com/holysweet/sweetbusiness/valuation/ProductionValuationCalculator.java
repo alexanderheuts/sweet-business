@@ -1,11 +1,11 @@
 package com.holysweet.sweetbusiness.valuation;
 
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidIngredientInput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.FluidOutput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.IngredientInput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.ItemOutput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput.RecipeOutput;
+import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
 import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator.CropEvaluation;
 import com.holysweet.sweetbusiness.util.CalculationCancellation;
 import com.holysweet.sweetbusiness.util.Constants;
@@ -15,12 +15,12 @@ import com.holysweet.sweetbusiness.valuation.EconomyResult.IngredientUse;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.ProductionPath;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.SourceStep;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator;
-import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator;
 import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
+import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator;
 import com.holysweet.sweetbusiness.valuation.recipe.BaselineMobAnchorResolver;
 import com.holysweet.sweetbusiness.valuation.renewable.CropValuator;
-import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator;
 import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator.TreeValue;
+import com.holysweet.sweetbusiness.valuation.renewable.TreeValuator;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -145,7 +145,7 @@ final class ProductionValuationCalculator {
         int iterations = shortestPath ? runBaselineStages(renewableAnchors)
                 : runManufacturingCostLoop(inputs.crops(), renewableAnchors, worldgenAnchors);
         int unresolved = (int) inputs.recipes().stream()
-                .filter(recipe -> !outputValuation(recipe.output()).isKnown()).count();
+                .filter(recipe -> recipe.outputs().stream().anyMatch(output -> !outputValuation(output).isKnown())).count();
         return new EconomyResult(itemValues, anchorSources, sourceSteps, fluidValues, iterations, unresolved);
     }
 
@@ -333,7 +333,7 @@ final class ProductionValuationCalculator {
                 CalculationCancellation.check();
                 // Seed multiplication must not repeatedly discount an already valued growing cycle.
                 if (seedRecipes.contains(recipe.id())) {
-                    if (outputValuation(recipe.output()).value() > 0) continue;
+                    if (recipe.outputs().stream().allMatch(output -> outputValuation(output).value() > 0)) continue;
                 }
                 if (updateRecipeManufacturingCost(recipe, renewableAnchors, bulkRenewableItems)) {
                     changed = true;
@@ -414,30 +414,35 @@ final class ProductionValuationCalculator {
     }
 
     private boolean isTreeSeedRecipe(RecipeInput recipe) {
-        if (!(recipe.output() instanceof ItemOutput output) || !recipe.fluidIngredients().isEmpty()) return false;
+        if (recipe.outputs().size() != 1 || !(recipe.outputs().getFirst() instanceof ItemOutput output)
+                || !recipe.fluidIngredients().isEmpty()) return false;
         var tree = inputs.trees().get(output.item());
         if (tree == null || recipe.ingredients().isEmpty()) return false;
         return recipe.ingredients().stream().allMatch(ingredient -> ingredient.alternatives().stream()
                 .anyMatch(option -> option.item() != output.item() && tree.outputs().containsKey(option.item())));
     }
 
-    private boolean updateRecipeManufacturingCost(RecipeInput recipe, Set<Item> renewableAnchors, Set<Item> bulkRenewableItems) {
-        ItemValuation current = outputValuation(recipe.output());
-        if (recipe.output() instanceof ItemOutput output) {
-            if (shortestPath && preservedBaselineItems.contains(output.item())) return false;
-            if (shortestPath && fixedAnchors.contains(output.item()) && !current.isConfigOverride()) return false;
-            if (renewableAnchors.contains(output.item()) && current.isKnown() && !current.isConfigOverride()) return false;
-            var configured = inputs.configuredAnchors().get(output.item());
+    private boolean canUpdateOutput(RecipeOutput output, Set<Item> renewableAnchors) {
+        ItemValuation current = outputValuation(output);
+        if (output instanceof ItemOutput item) {
+            if (shortestPath && preservedBaselineItems.contains(item.item())) return false;
+            if (shortestPath && fixedAnchors.contains(item.item()) && !current.isConfigOverride()) return false;
+            if (renewableAnchors.contains(item.item()) && current.isKnown() && !current.isConfigOverride()) return false;
+            var configured = inputs.configuredAnchors().get(item.item());
             if (!shortestPath && includeConfiguredAnchors && configured != null
                     && !withinTier(configured.value().techLevel())) return false;
-        } else if (recipe.output() instanceof FluidOutput output) {
-            if (shortestPath && preservedBaselineFluids.contains(output.fluid())) return false;
-            if (shortestPath && fixedFluidAnchors.contains(output.fluid()) && !current.isConfigOverride()) return false;
-            var configured = inputs.fluids().overrides().get(output.fluid());
+        } else if (output instanceof FluidOutput fluid) {
+            if (shortestPath && preservedBaselineFluids.contains(fluid.fluid())) return false;
+            if (shortestPath && fixedFluidAnchors.contains(fluid.fluid()) && !current.isConfigOverride()) return false;
+            var configured = inputs.fluids().overrides().get(fluid.fluid());
             if (!shortestPath && includeConfiguredAnchors && configured != null
                     && !withinTier(configured.value().techLevel())) return false;
         }
-        if (shortestPath && current.isKnown() && !current.isConfigOverride() && current.depth() < baselineDepth) return false;
+        return !(shortestPath && current.isKnown() && !current.isConfigOverride() && current.depth() < baselineDepth);
+    }
+
+    private boolean updateRecipeManufacturingCost(RecipeInput recipe, Set<Item> renewableAnchors, Set<Item> bulkRenewableItems) {
+        if (recipe.outputs().stream().noneMatch(output -> canUpdateOutput(output, renewableAnchors))) return false;
         var properties = inputs.processing().properties(recipe.type());
         if (!withinTier(properties.techTier())) return false;
 
@@ -467,18 +472,26 @@ final class ProductionValuationCalculator {
             bulk &= selected.isBulkFarmable();
         }
         if (!ValueMath.isUsable(totalValue)) return false;
-        if (!shortestPath && recipe.output() instanceof ItemOutput output && bulkRenewableItems.contains(output.item())) bulk = true;
         var tax = inputs.processing().tax(recipe.type());
-        // Item prices are per item; fluid prices are per bucket, regardless of recipe volume.
-        double value = tax.calculateUnitValue(totalValue, 1) / recipe.output().units();
-        if (!ValueMath.isUsable(value)) return false;
-        ItemValuation candidate = new ItemValuation(value, depth + 1, tier, bulk);
-        SourceStep step = new SourceStep("recipe", recipe.id().toString(), recipe.output().amount(),
-                tax.totalPercentage(), selectedItems, selectedFluids);
-        return switch (recipe.output()) {
-            case ItemOutput output -> updateProductionValue(output.item(), candidate, step, itemValues.get(output.item()));
-            case FluidOutput output -> updateFluidValue(output.fluid(), candidate, step);
-        };
+        // Every distinct output gets one share, including outputs whose existing anchor stays fixed.
+        double share = tax.calculateUnitValue(totalValue, recipe.outputs().size());
+        boolean changed = false;
+        for (RecipeOutput output : recipe.outputs()) {
+            CalculationCancellation.check();
+            if (!canUpdateOutput(output, renewableAnchors)) continue;
+            double value = share / output.units();
+            if (!ValueMath.isUsable(value)) continue;
+            boolean outputBulk = bulk || !shortestPath && output instanceof ItemOutput item
+                    && bulkRenewableItems.contains(item.item());
+            ItemValuation candidate = new ItemValuation(value, depth + 1, tier, outputBulk);
+            SourceStep step = new SourceStep("recipe", recipe.id().toString(), output.amount(),
+                    tax.totalPercentage(), selectedItems, selectedFluids, recipe.outputs().size());
+            changed |= switch (output) {
+                case ItemOutput item -> updateProductionValue(item.item(), candidate, step, itemValues.get(item.item()));
+                case FluidOutput fluid -> updateFluidValue(fluid.fluid(), candidate, step);
+            };
+        }
+        return changed;
     }
 
     private boolean usableIngredient(ItemValuation value, int depthLimit) {
