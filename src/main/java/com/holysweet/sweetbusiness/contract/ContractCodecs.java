@@ -18,8 +18,12 @@ public final class ContractCodecs {
                     Codec.DOUBLE.fieldOf("unit_value").forGetter(DeliveryLine::unitValue)
             ).apply(instance, DeliveryLine::new)));
 
-    private static final Codec<ContractReward> REWARD = ResourceLocation.CODEC
-            .xmap(ContractReward::new, ContractReward::type);
+    private static final Codec<ContractReward> REWARD = ExtraCodecs.catchDecoderException(
+            RecordCodecBuilder.create(instance -> instance.group(
+                    ResourceLocation.CODEC.fieldOf("item").forGetter(ContractReward::itemId),
+                    Codec.INT.fieldOf("quantity").forGetter(ContractReward::quantity),
+                    Codec.DOUBLE.fieldOf("unit_value").forGetter(ContractReward::unitValue)
+            ).apply(instance, ContractReward::new)));
 
     // Keep constructor validation active when reading saved or network-provided data.
     public static final Codec<Contract> CONTRACT = ExtraCodecs.catchDecoderException(

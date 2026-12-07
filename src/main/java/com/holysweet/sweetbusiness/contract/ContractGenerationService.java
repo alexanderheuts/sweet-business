@@ -1,16 +1,20 @@
 package com.holysweet.sweetbusiness.contract;
 
+import com.holysweet.sweetbusiness.config.ContractConfig;
 import com.holysweet.sweetbusiness.config.ServerConfig;
+import com.holysweet.sweetbusiness.contract.generator.ContractGenerationSettings;
 import com.holysweet.sweetbusiness.contract.generator.ContractGenerator;
 import com.holysweet.sweetbusiness.contract.generator.DailyContractOfferGenerator;
+import com.holysweet.sweetbusiness.contract.generator.DeliveryGenerator.Candidate;
 import com.holysweet.sweetbusiness.contract.offer.DailyContractOffers;
 import com.holysweet.sweetbusiness.progression.CraftableSetManager;
-import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.MinecraftServer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -22,34 +26,47 @@ import java.util.concurrent.ThreadLocalRandom;
 
 public final class ContractGenerationService {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(ContractGenerationService.class);
+
     private ContractGenerationService() {}
 
     public static Optional<Contract> generate(ServerPlayer player, int tier) {
         ContractRules.validateTier(tier);
-        return captureValuations(player.server, player.getUUID()).flatMap(valuations ->
-                ContractGenerator.generate(UUID.randomUUID(), tier, valuations,
-                        ServerConfig.CONTRACT_EXTRA_LINE_CHANCE.get(), ThreadLocalRandom.current().nextLong()));
+        return captureInputs(player.server, player.getUUID()).flatMap(inputs ->
+                ContractGenerator.generate(UUID.randomUUID(), tier, inputs.items(), inputs.settings(),
+                        inputs.rewardItem(), inputs.rewardUnitValue(), ThreadLocalRandom.current().nextLong()));
     }
 
     public static Optional<DailyContractOffers> generateOffers(MinecraftServer server, UUID ledgerId, long day) {
-        return captureValuations(server, ledgerId).map(valuations -> DailyContractOfferGenerator.generate(day, valuations,
-                ServerConfig.CONTRACT_EXTRA_LINE_CHANCE.get(), ThreadLocalRandom.current().nextLong()));
+        return captureInputs(server, ledgerId).map(inputs -> DailyContractOfferGenerator.generate(day,
+                inputs.items(), inputs.settings(), inputs.rewardItem(), inputs.rewardUnitValue(),
+                ThreadLocalRandom.current().nextLong()));
     }
 
-    private static Optional<Map<ResourceLocation, ItemValuation>> captureValuations(MinecraftServer server, UUID ledgerId) {
+    private static Optional<GenerationInputs> captureInputs(MinecraftServer server, UUID ledgerId) {
         var economy = ValuationEngine.getInstance().getEconomy();
         if (economy.isEmpty()) return Optional.empty();
+        ContractGenerationSettings settings;
+        try {
+            settings = ContractConfig.capture();
+        } catch (IllegalArgumentException exception) {
+            LOGGER.error("Cannot generate contracts: invalid sweetbusiness-contracts.toml settings: {}", exception.getMessage());
+            return Optional.empty();
+        }
         var itemIds = CraftableSetManager.getInstance().getCraftableItems(server, ledgerId);
         Set<ResourceLocation> blacklist = ServerConfig.CONTRACT_ITEM_BLACKLIST.get().stream()
                 .map(ResourceLocation::parse).collect(Collectors.toUnmodifiableSet());
-
-        ResourceLocation rewardItem = BuiltInRegistries.ITEM.getKey(economy.get().inputs().rewardCurrency().item());
-        Map<ResourceLocation, ItemValuation> valuations = new HashMap<>();
+        var currency = economy.get().inputs().rewardCurrency();
+        ResourceLocation rewardItem = BuiltInRegistries.ITEM.getKey(currency.item());
+        Map<ResourceLocation, Candidate> items = new HashMap<>();
         for (ResourceLocation itemId : itemIds) {
             if (blacklist.contains(itemId) || itemId.equals(rewardItem)) continue;
-            BuiltInRegistries.ITEM.getOptional(itemId).ifPresent(item ->
-                    valuations.put(itemId, economy.get().baseline().getValuation(item)));
+            BuiltInRegistries.ITEM.getOptional(itemId).ifPresent(item -> items.put(itemId,
+                    new Candidate(economy.get().baseline().getValuation(item), item.getDefaultInstance().getMaxStackSize() > 1)));
         }
-        return Optional.of(Map.copyOf(valuations));
+        return Optional.of(new GenerationInputs(Map.copyOf(items), settings, rewardItem, currency.value()));
     }
+
+    private record GenerationInputs(Map<ResourceLocation, Candidate> items, ContractGenerationSettings settings,
+                                    ResourceLocation rewardItem, double rewardUnitValue) {}
 }

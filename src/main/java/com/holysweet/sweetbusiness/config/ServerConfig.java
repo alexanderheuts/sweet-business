@@ -1,6 +1,5 @@
 package com.holysweet.sweetbusiness.config;
 
-import com.holysweet.sweetbusiness.util.Constants;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.minecraft.resources.ResourceLocation;
 
@@ -9,7 +8,6 @@ import java.util.List;
 public final class ServerConfig {
 
     public static final ModConfigSpec SPEC;
-    public static final ModConfigSpec.DoubleValue CONTRACT_EXTRA_LINE_CHANCE;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> CONTRACT_ITEM_BLACKLIST;
     public static final ModConfigSpec.DoubleValue CONTRACT_DROP_CHANCE;
     public static final ModConfigSpec.BooleanValue SPAWN_EGGS_ENABLE_FARMING;
@@ -20,9 +18,6 @@ public final class ServerConfig {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
         builder.push("contract_generation");
-        CONTRACT_EXTRA_LINE_CHANCE = builder
-                .comment("Percentage chance of an extra delivery line, rolled independently once per contract tier.")
-                .defineInRange("extraLineChance", Constants.DEFAULT_CONTRACT_EXTRA_LINE_CHANCE, 0.0, 100.0);
         CONTRACT_ITEM_BLACKLIST = builder
                 .comment("Item IDs that cannot be requested in newly generated contracts.",
                         "Applies to terminal offers, mob drops, and command-generated contracts.",

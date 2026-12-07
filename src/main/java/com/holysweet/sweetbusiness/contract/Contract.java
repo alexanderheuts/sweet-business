@@ -17,16 +17,12 @@ public record Contract(UUID id, int tier, List<DeliveryLine> lines, ContractRewa
         ContractRules.validateLineCount(tier, lines.size());
     }
 
-    public Contract(UUID id, int tier, List<DeliveryLine> lines) {
-        this(id, tier, lines, ContractReward.DIAMOND);
-    }
-
     public double totalValue() {
         return lines.stream().mapToDouble(DeliveryLine::value).sum();
     }
 
     public double rewardValue() {
-        return totalValue();
+        return reward.value();
     }
 
     public boolean isComplete() {

@@ -44,7 +44,7 @@ public class ContractCommand {
         var source = context.getSource();
         var player = source.getPlayerOrException();
         int tier = IntegerArgumentType.getInteger(context, "tier");
-        if (!requireEconomy(source)) return 0;
+        if (reportUnavailableEconomy(source)) return 0;
 
         try {
             var contract = ContractGenerationService.generate(player, tier);
@@ -66,7 +66,7 @@ public class ContractCommand {
         var source = context.getSource();
         ServerPlayer player = EntityArgument.getPlayer(context, "player");
         int tier = IntegerArgumentType.getInteger(context, "tier");
-        if (!requireEconomy(source)) return 0;
+        if (reportUnavailableEconomy(source)) return 0;
 
         Contract contract;
         try {
@@ -99,12 +99,12 @@ public class ContractCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static boolean requireEconomy(CommandSourceStack source) {
-        if (ValuationEngine.getInstance().getEconomy().isPresent()) return true;
+    private static boolean reportUnavailableEconomy(CommandSourceStack source) {
+        if (ValuationEngine.getInstance().getEconomy().isPresent()) return false;
         String key = EconomyBuildManager.getInstance().isBuilding(source.getServer())
                 ? "message.sweetbusiness.economy.building" : "message.sweetbusiness.economy.unavailable";
         source.sendFailure(Component.translatable(key));
-        return false;
+        return true;
     }
 
     private static void printContract(CommandSourceStack source, Contract contract) {
@@ -116,7 +116,8 @@ public class ContractCommand {
                     index + 1, line.itemId(), line.deliveredQuantity(), line.requiredQuantity(), line.unitValue(), line.value());
         }
         send(source, "Total delivery value: %.5f | Complete: %s", contract.totalValue(), contract.isComplete());
-        send(source, "Reward: %s | Reward value: %.5f", contract.reward().type(), contract.rewardValue());
+        send(source, "Reward: %dx %s | Unit value: %.5f | Reward value: %.5f", contract.reward().quantity(),
+                contract.reward().itemId(), contract.reward().unitValue(), contract.rewardValue());
     }
 
     private static void send(CommandSourceStack source, String format, Object... arguments) {

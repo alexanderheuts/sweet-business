@@ -1,12 +1,10 @@
 package com.holysweet.sweetbusiness.item;
 
 import com.holysweet.sweetbusiness.contract.Contract;
-import com.holysweet.sweetbusiness.contract.ContractReward;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,9 +25,8 @@ public final class ContractTooltip {
                             line.requiredQuantity());
             tooltip.add(description.copy().withStyle(showProgress && line.isComplete() ? ChatFormatting.GREEN : ChatFormatting.GRAY));
         }
-        Component reward = contract.reward().equals(ContractReward.DIAMOND)
-                ? Component.translatable("tooltip.sweetbusiness.contract.diamond_reward", Items.DIAMOND.getDescription())
-                : Component.translatable("tooltip.sweetbusiness.contract.reward", contract.reward().type().toString());
+        Component reward = Component.translatable("tooltip.sweetbusiness.contract.reward",
+                contract.reward().quantity(), itemName(contract.reward().itemId()));
         tooltip.add(reward.copy().withStyle(ChatFormatting.GOLD));
         return List.copyOf(tooltip);
     }

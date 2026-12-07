@@ -3,6 +3,7 @@ package com.holysweet.sweetbusiness;
 import com.holysweet.sweetbusiness.block.ModBlocks;
 import com.holysweet.sweetbusiness.block.entity.ModBlockEntities;
 import com.holysweet.sweetbusiness.config.CreateConfig;
+import com.holysweet.sweetbusiness.config.ContractConfig;
 import com.holysweet.sweetbusiness.config.ServerConfig;
 import com.holysweet.sweetbusiness.config.TierConfig;
 import com.holysweet.sweetbusiness.config.ValuationConfig;
@@ -42,6 +43,7 @@ public class SweetBusiness {
         NeoForge.EVENT_BUS.register(new ContractLootEventHandler());
 
         modContainer.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC, MODID + "/" + MODID + "-server.toml");
+        modContainer.registerConfig(ModConfig.Type.SERVER, ContractConfig.SPEC, MODID + "/" + MODID + "-contracts.toml");
         modContainer.registerConfig(ModConfig.Type.SERVER, TierConfig.SPEC, MODID + "/" + MODID + "-tiers.toml");
         modContainer.registerConfig(ModConfig.Type.SERVER, ValuationConfig.SPEC, MODID + "/" + MODID + "-valuation.toml");
         if (ModList.get().isLoaded("create")) {

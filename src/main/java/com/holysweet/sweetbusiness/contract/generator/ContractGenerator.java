@@ -2,8 +2,10 @@ package com.holysweet.sweetbusiness.contract.generator;
 
 import com.holysweet.sweetbusiness.contract.Contract;
 import com.holysweet.sweetbusiness.contract.ContractRules;
+import com.holysweet.sweetbusiness.contract.ContractReward;
+import com.holysweet.sweetbusiness.contract.DeliveryLine;
+import com.holysweet.sweetbusiness.contract.generator.DeliveryGenerator.Candidate;
 import com.holysweet.sweetbusiness.util.Constants;
-import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
@@ -19,36 +21,44 @@ public final class ContractGenerator {
 
     private ContractGenerator() {}
 
-    public static ContractPlan plan(int tier, double extraLineChance, long seed) {
+    public static ContractPlan plan(int tier, ContractGenerationSettings settings, long seed) {
         ContractRules.validateTier(tier);
-        if (!Double.isFinite(extraLineChance) || extraLineChance < 0 || extraLineChance > 100) {
-            throw new IllegalArgumentException("Extra line chance must be between 0 and 100 percent");
-        }
-
         RandomGenerator random = new Random(seed);
         int lineCount = Constants.BASE_CONTRACT_LINES;
         for (int roll = 0; roll < tier; roll++) {
-            if (random.nextDouble() < extraLineChance / 100.0) {
+            if (random.nextDouble() < settings.extraLineChance() / 100.0) {
                 lineCount++;
             }
         }
 
-        double targetValue = Math.pow(Constants.CONTRACT_TARGET_VALUE_BASE, tier);
-        int maxItems = (int) Math.min(Integer.MAX_VALUE,
-                Math.floor(targetValue * Constants.CONTRACT_ITEMS_PER_TARGET_VALUE));
-        return new ContractPlan(tier, targetValue, distributeValue(targetValue, lineCount, random), maxItems);
+        var limits = settings.tier(tier);
+        double rewardTarget = limits.minimumReward() == limits.maximumReward() ? limits.minimumReward()
+                : random.nextDouble(limits.minimumReward(), limits.maximumReward());
+        double targetValue = rewardTarget / (limits.rewardPercentage() / 100.0);
+        return new ContractPlan(tier, targetValue, distributeValue(targetValue, lineCount, random), settings);
     }
 
     // The supplied item pool contains only items in the owner's CraftableSet.
-    public static Optional<Contract> generate(UUID contractId, int tier, Map<ResourceLocation, ItemValuation> craftableItems,
-            double extraLineChance, long seed) {
+    public static Optional<Contract> generate(UUID contractId, int tier, Map<ResourceLocation, Candidate> craftableItems,
+            ContractGenerationSettings settings, ResourceLocation rewardItem, double rewardUnitValue, long seed) {
         Objects.requireNonNull(contractId);
+        Objects.requireNonNull(rewardItem);
+        if (!Double.isFinite(rewardUnitValue) || rewardUnitValue <= 0) {
+            throw new IllegalArgumentException("Reward unit value must be finite and positive");
+        }
         RandomGenerator random = new Random(seed);
-        ContractPlan plan = plan(tier, extraLineChance, random.nextLong());
+        ContractPlan plan = plan(tier, settings, random.nextLong());
         var lines = DeliveryGenerator.generate(plan, craftableItems, random.nextLong());
         if (lines.isEmpty()) return Optional.empty();
 
-        return Optional.of(new Contract(contractId, tier, lines));
+        var limits = settings.tier(tier);
+        double deliveryValue = lines.stream().mapToDouble(DeliveryLine::value).sum();
+        double rewardValue = Math.max(limits.minimumReward(), deliveryValue * (limits.rewardPercentage() / 100.0));
+        double quantity = Math.max(1, Math.ceil(rewardValue / rewardUnitValue));
+        if (!Double.isFinite(quantity) || quantity > Integer.MAX_VALUE
+                || !Double.isFinite(quantity * rewardUnitValue)) return Optional.empty();
+        var reward = new ContractReward(rewardItem, (int) quantity, rewardUnitValue);
+        return Optional.of(new Contract(contractId, tier, lines, reward));
     }
 
     private static List<Double> distributeValue(double targetValue, int lineCount, RandomGenerator random) {
