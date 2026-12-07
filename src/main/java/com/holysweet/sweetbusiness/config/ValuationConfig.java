@@ -77,7 +77,7 @@ public final class ValuationConfig {
                                 "minecraft:amethyst_shard=1.0;2",
                                 "minecraft:kelp=0.1",
                                 "minecraft:sugar_cane=0.1",
-                                "minecraft:bamboo=0.1",
+                                "minecraft:bamboo=0.01",
                                 "minecraft:cocoa_beans=0.1",
                                 "minecraft:sweet_berries=0.1",
                                 "minecraft:pumpkin_seeds=0.1",
