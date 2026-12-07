@@ -11,6 +11,8 @@ import java.util.Map;
 public final class ValuationConfig {
 
     public static final ModConfigSpec SPEC;
+    public static final ModConfigSpec.ConfigValue<String> REWARD_ITEM;
+    public static final ModConfigSpec.DoubleValue REWARD_ITEM_VALUE;
     public static final ModConfigSpec.DoubleValue TERRAIN_BASELINE;
     public static final ModConfigSpec.DoubleValue CROP_BASELINE;
     public static final ModConfigSpec.DoubleValue SAPLING_BASELINE;
@@ -38,6 +40,14 @@ public final class ValuationConfig {
                 "Increasing the value of boring blocks, or specific items like diamonds, cascades all the way through the recipe tree.",
                 "Only alter these values if you fully understand the mathematical impact."
         ).push("valuation");
+
+        REWARD_ITEM = builder
+                .comment("Item ID used as the reward currency. Its configured value overrides all other valuation sources, and the item is automatically excluded from contract requests.",
+                        "Invalid, missing, or air items log an error and fall back to minecraft:emerald.")
+                .define("rewardItem", "minecraft:emerald");
+        REWARD_ITEM_VALUE = builder
+                .comment("Fixed economic value per reward item. Must be positive and finite. Defaults to 1.")
+                .defineInRange("rewardItemValue", 1.0, Double.MIN_VALUE, Double.MAX_VALUE);
 
         TERRAIN_BASELINE = builder
                 .comment("The baseline point value assigned to common 'boring' terrain blocks.",

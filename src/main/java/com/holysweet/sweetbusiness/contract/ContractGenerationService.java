@@ -43,9 +43,10 @@ public final class ContractGenerationService {
         Set<ResourceLocation> blacklist = ServerConfig.CONTRACT_ITEM_BLACKLIST.get().stream()
                 .map(ResourceLocation::parse).collect(Collectors.toUnmodifiableSet());
 
+        ResourceLocation rewardItem = BuiltInRegistries.ITEM.getKey(economy.get().inputs().rewardCurrency().item());
         Map<ResourceLocation, ItemValuation> valuations = new HashMap<>();
         for (ResourceLocation itemId : itemIds) {
-            if (blacklist.contains(itemId)) continue;
+            if (blacklist.contains(itemId) || itemId.equals(rewardItem)) continue;
             BuiltInRegistries.ITEM.getOptional(itemId).ifPresent(item ->
                     valuations.put(itemId, economy.get().baseline().getValuation(item)));
         }

@@ -39,6 +39,7 @@ import com.holysweet.sweetbusiness.util.TagResolver;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.BlockAnchors;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.ConfiguredAnchor;
 import com.holysweet.sweetbusiness.valuation.EconomyInputs.ProcessingSettings;
+import com.holysweet.sweetbusiness.valuation.EconomyInputs.RewardCurrency;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorSource;
 import com.holysweet.sweetbusiness.valuation.block.BlockDropEvaluator;
 import com.holysweet.sweetbusiness.valuation.entity.EntityDropEvaluator;
@@ -108,6 +109,7 @@ public final class EconomyBuilder {
         private EntityDropEvaluator.DropEvaluation mobDrops;
         private RecipeDiscoverer.DiscoveryResult recipes;
         private Set<ResourceLocation> recipeBlacklist;
+        private RewardCurrency rewardCurrency;
         private Map<Item, TreeEvaluation> trees;
 
         private Preparation(MinecraftServer server, Function<String, DiscoveryWork> stages) {
@@ -123,6 +125,10 @@ public final class EconomyBuilder {
                 processing = captureProcessingSettings(RecipeTypeDiscoverer.discoverRecipeTypes(server), routeSettings);
                 collectConfiguredAnchors(ValuationConfig.BASE_TAGS.get(), true, configuredAnchors);
                 collectConfiguredAnchors(ValuationConfig.BASE_ITEMS.get(), false, configuredAnchors);
+                rewardCurrency = captureRewardCurrency();
+                configuredAnchors.put(rewardCurrency.item(), new ConfiguredAnchor(
+                        ItemValuation.createOverride(rewardCurrency.value(), Constants.BASE_TECH_LEVEL),
+                        new AnchorSource("config", "valuation.rewardItemValue")));
                 levels = selectWorldgenLevels(server);
                 return null;
             }).thenCompose(ignored -> EntityDiscoverer.discoverEntities(server, stages.apply("Entities")))
@@ -215,8 +221,19 @@ public final class EconomyBuilder {
             return new EconomyInputs(configuredAnchors, blocks, crops,
                     CropValuator.valueNaturalCrops(crops, ValuationConfig.CROP_BASELINE.get()), trees,
                     TreeValuator.valueNaturalTrees(trees, treeSettings), treeSettings, mobDrops.anchors(), mobDrops.sources(),
-                    entityTiers, entities.failures(), entityLoot.expectedDrops(), recipes.recipes(), processing, fluids, recipes.failures(), recipes.excludedItems(), recipeBlacklist);
+                    entityTiers, entities.failures(), entityLoot.expectedDrops(), recipes.recipes(), processing, fluids, recipes.failures(), recipes.excludedItems(), recipeBlacklist, rewardCurrency);
         }
+    }
+
+    private static RewardCurrency captureRewardCurrency() {
+        String configuredId = ValuationConfig.REWARD_ITEM.get();
+        ResourceLocation id = ResourceLocation.tryParse(configuredId);
+        Item item = id == null ? Items.AIR : BuiltInRegistries.ITEM.getOptional(id).orElse(Items.AIR);
+        if (item == Items.AIR) {
+            LOGGER.error("Invalid or missing reward item '{}'. Falling back to minecraft:emerald with the configured reward item value.", configuredId);
+            item = Items.EMERALD;
+        }
+        return new RewardCurrency(item, ValuationConfig.REWARD_ITEM_VALUE.get());
     }
 
     private static Map<Fluid, ConfiguredAnchor> collectFluidOverrides() {
