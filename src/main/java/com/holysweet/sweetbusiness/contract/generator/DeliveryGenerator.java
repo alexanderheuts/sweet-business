@@ -1,7 +1,8 @@
 package com.holysweet.sweetbusiness.contract.generator;
 
-import com.holysweet.sweetbusiness.contract.DeliveryLine;
 import com.holysweet.sweetbusiness.contract.ContractRules;
+import com.holysweet.sweetbusiness.contract.DeliveryLine;
+import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import com.holysweet.sweetbusiness.valuation.ValueMath;
 import net.minecraft.resources.ResourceLocation;
@@ -17,7 +18,12 @@ public final class DeliveryGenerator {
 
     private DeliveryGenerator() {}
 
-    public record Candidate(ItemValuation valuation, boolean stackable) {}
+    public record Candidate(ItemValuation valuation, boolean stackable, int industrialFromTier) {
+        public boolean isIndustrialAt(int contractTier) {
+            return valuation.isBulkFarmable()
+                    || (industrialFromTier >= Constants.MIN_CONTRACT_TIER && industrialFromTier <= contractTier);
+        }
+    }
 
     public static List<DeliveryLine> generate(ContractPlan plan,
             Map<ResourceLocation, Candidate> craftableItems, long seed) {
@@ -29,11 +35,12 @@ public final class DeliveryGenerator {
         List<DeliveryLine> lines = new ArrayList<>();
 
         for (double budget : plan.lineBudgets()) {
-            var candidates = remainingItems.stream()
+            var affordable = remainingItems.stream()
                     .filter(entry -> entry.getValue().valuation().value() <= budget)
                     .toList();
-            if (candidates.isEmpty()) continue;
+            if (affordable.isEmpty()) continue;
 
+            var candidates = selectCandidatesForBudget(plan, affordable, budget);
             var selected = candidates.get(random.nextInt(candidates.size()));
             double unitValue = selected.getValue().valuation().value();
             int cap = itemCap(plan, selected.getValue(), random);
@@ -44,12 +51,41 @@ public final class DeliveryGenerator {
         return List.copyOf(lines);
     }
 
+    private static List<Map.Entry<ResourceLocation, Candidate>> selectCandidatesForBudget(
+            ContractPlan plan, List<Map.Entry<ResourceLocation, Candidate>> affordable, double budget) {
+        var capable = affordable.stream()
+                .filter(entry -> maxLineValue(plan, entry.getValue()) >= budget)
+                .toList();
+        if (!capable.isEmpty()) return capable;
+
+        double bestCapacity = affordable.stream()
+                .mapToDouble(entry -> maxLineValue(plan, entry.getValue()))
+                .max()
+                .orElse(0.0);
+        double threshold = bestCapacity * Constants.CONTRACT_MIN_REWARD_MARGIN;
+        return affordable.stream()
+                .filter(entry -> maxLineValue(plan, entry.getValue()) >= threshold)
+                .toList();
+    }
+
+    private static double maxLineValue(ContractPlan plan, Candidate candidate) {
+        return (double) baseItemCap(plan, candidate) * candidate.valuation().value();
+    }
+
+    private static int baseItemCap(ContractPlan plan, Candidate candidate) {
+        var settings = plan.settings();
+        var tier = settings.tier(plan.tier());
+        int cap = candidate.isIndustrialAt(plan.tier()) ? tier.maximumItems() : tier.maximumManualItems();
+        if (!candidate.stackable()) cap = Math.max(1, cap / settings.nonStackableRatio());
+        return cap;
+    }
+
     private static int itemCap(ContractPlan plan, Candidate candidate, RandomGenerator random) {
         var settings = plan.settings();
-        int cap = settings.tier(plan.tier()).maximumItems();
-        if (!candidate.stackable()) cap = Math.max(1, cap / settings.nonStackableRatio());
+        int cap = baseItemCap(plan, candidate);
         double percentage = settings.minimumCapPercentage() == settings.maximumCapPercentage()
-                ? settings.minimumCapPercentage() : random.nextDouble(settings.minimumCapPercentage(), settings.maximumCapPercentage());
+                ? settings.minimumCapPercentage()
+                : random.nextDouble(settings.minimumCapPercentage(), settings.maximumCapPercentage());
         return Math.max(1, (int) Math.floor(cap * (percentage / 100.0)));
     }
 

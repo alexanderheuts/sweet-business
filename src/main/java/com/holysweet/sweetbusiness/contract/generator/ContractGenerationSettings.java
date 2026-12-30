@@ -28,10 +28,12 @@ public record ContractGenerationSettings(double extraLineChance, int nonStackabl
         return tiers.get(tier);
     }
 
-    public record TierSettings(double minimumReward, double maximumReward, double rewardPercentage, int maximumItems) {
+    public record TierSettings(double minimumReward, double maximumReward, double rewardPercentage,
+                               int maximumItems, int maximumManualItems) {
         public TierSettings {
             if (!Double.isFinite(minimumReward) || !Double.isFinite(maximumReward)
-                    || minimumReward <= 0 || maximumReward < minimumReward || maximumItems < 1
+                    || minimumReward <= 0 || maximumReward < minimumReward
+                    || maximumItems < 1 || maximumManualItems < 1
                     || !Double.isFinite(rewardPercentage) || rewardPercentage <= 0 || rewardPercentage > 100
                     || !Double.isFinite(maximumReward / (rewardPercentage / 100))) {
                 throw new IllegalArgumentException("Invalid contract reward range, percentage or item cap");

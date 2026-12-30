@@ -29,6 +29,8 @@
   - Removed an unused translation entry from `en_us.json`.
 
 ### Improved
+- **Manual vs. industrial item limits in contracts:** Contracts now apply separate per-tier quantity limits for manual items (`maximumManualItemsPerLine` in `sweetbusiness-contracts.toml`, defaulting to `64 / 128 / 256 / 512 / 512` across tiers 1–5) alongside the larger limits for industrial (bulk-farmable) items. An item counts as industrial for a contract if either its baseline route or a manufacturing route at or below that contract's tier can be automated.
+- **Smarter contract item selection:** When filling a contract line, generation now prefers eligible items whose capped stack can actually meet the line's value target (falling back to the highest-capacity options if none can), while still strictly excluding items from higher tiers than the contract.
 - **Custom textures:** Added custom textures for the Shipping Crate, all five Contract Terminal tiers, and the Contract item.
 - **Contract Terminal GUI redesign:** Replaced the plain terminal screen with a custom retro CRT layout matching the terminal blocks, a centered nameplate plaque, subtle locked-tier padlocks, ghost slot icons, a compact 16×16 contract-icon Print button, and a live real-time offer refresh countdown timer.
 - **Shipping Crate GUI redesign:** Replaced the plain Shipping Crate screen with a matching mahogany-framed layout, centered nameplate plaque, recessed shipping bay with a ghost contract slot icon, and clearer automation instructions.

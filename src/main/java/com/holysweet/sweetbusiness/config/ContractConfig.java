@@ -37,6 +37,7 @@ public final class ContractConfig {
         double[] maximums = {10, 50, 250, 750, 3750};
         double[] percentages = {50, 40, 30, 20, 10};
         int[] caps = {64, 320, 3200, 32000, 320000};
+        int[] manualCaps = {64, 128, 256, 512, 512};
         Map<Integer, TierValues> tiers = new HashMap<>();
         for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
             int index = tier - Constants.MIN_CONTRACT_TIER;
@@ -49,9 +50,13 @@ public final class ContractConfig {
             var percentage = builder.comment("Reward value as a percentage of actual delivery value, subject to the minimum reward floor.",
                             "Currency item quantities are rounded up. Delivery values use baseline item values, not manufacturing costs.")
                     .defineInRange("rewardPercentage", percentages[index], Double.MIN_VALUE, 100.0);
-            var cap = builder.comment("Maximum stackable items per delivery line before cap variance. This is an item count, not a number of stacks.")
+            var cap = builder.comment("Maximum stackable industrial (bulk-farmable) items per delivery line before cap variance.",
+                            "This is an item count, not a number of stacks.")
                     .defineInRange("maximumItemsPerLine", caps[index], 1, Integer.MAX_VALUE);
-            tiers.put(tier, new TierValues(minimum, maximum, percentage, cap));
+            var manualCap = builder.comment("Maximum stackable manual (non-bulk-farmable) items per delivery line before cap variance.",
+                            "Non-stackable items are still divided by nonStackableRatio. An item counts as industrial if either its baseline or manufacturing route at the contract's tier is bulk-farmable.")
+                    .defineInRange("maximumManualItemsPerLine", manualCaps[index], 1, Integer.MAX_VALUE);
+            tiers.put(tier, new TierValues(minimum, maximum, percentage, cap, manualCap));
             builder.pop();
         }
         TIERS = Map.copyOf(tiers);
@@ -61,11 +66,12 @@ public final class ContractConfig {
     public static ContractGenerationSettings capture() {
         Map<Integer, TierSettings> tiers = new HashMap<>();
         TIERS.forEach((tier, config) -> tiers.put(tier, new TierSettings(config.minimum().get(), config.maximum().get(),
-                config.percentage().get(), config.cap().get())));
+                config.percentage().get(), config.cap().get(), config.manualCap().get())));
         return new ContractGenerationSettings(EXTRA_LINE_CHANCE.get(), NON_STACKABLE_RATIO.get(),
                 MINIMUM_CAP_PERCENTAGE.get(), MAXIMUM_CAP_PERCENTAGE.get(), tiers);
     }
 
     private record TierValues(ModConfigSpec.DoubleValue minimum, ModConfigSpec.DoubleValue maximum,
-                              ModConfigSpec.DoubleValue percentage, ModConfigSpec.IntValue cap) {}
+                              ModConfigSpec.DoubleValue percentage, ModConfigSpec.IntValue cap,
+                              ModConfigSpec.IntValue manualCap) {}
 }
