@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0-beta
+
 ### Fixed
 - **Contract rewards and generation:** Contracts now retry up to 5 times if their delivery value falls more than 10% below the tier's minimum reward. If all 5 attempts still come up short, the best attempt is kept and pays proportionally to what you actually deliver instead of granting the full tier minimum reward for small deliveries.
 - **Creative-mode contract redemption:** Completed contracts can no longer be redeemed repeatedly in Creative mode when held in the offhand or when rewards merge into an existing inventory stack.
