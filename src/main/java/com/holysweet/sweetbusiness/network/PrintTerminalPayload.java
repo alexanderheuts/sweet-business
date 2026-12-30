@@ -9,7 +9,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
@@ -26,12 +25,7 @@ public record PrintTerminalPayload(int containerId, long day, int offerIndex, UU
             UUIDUtil.STREAM_CODEC, PrintTerminalPayload::contractId,
             PrintTerminalPayload::new);
 
-    public static void register(RegisterPayloadHandlersEvent event) {
-        // Payload handlers run on the main thread by default.
-        event.registrar("1").playToServer(TYPE, STREAM_CODEC, PrintTerminalPayload::handle);
-    }
-
-    private static void handle(PrintTerminalPayload request, IPayloadContext context) {
+    static void handle(PrintTerminalPayload request, IPayloadContext context) {
         if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof TerminalMenu menu
                 && menu.containerId == request.containerId()) {
             menu.startPrinting(player, request.day(), request.offerIndex(), request.contractId());

@@ -1,12 +1,14 @@
 package com.holysweet.sweetbusiness.client;
 
 import com.holysweet.sweetbusiness.SweetBusiness;
+import com.holysweet.sweetbusiness.contract.Contract;
 import com.holysweet.sweetbusiness.item.ContractItem;
 import com.holysweet.sweetbusiness.item.ContractTooltip;
 import com.holysweet.sweetbusiness.menu.TerminalMenu;
 import com.holysweet.sweetbusiness.network.PrintTerminalPayload;
 import com.holysweet.sweetbusiness.util.Constants;
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -18,7 +20,9 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -69,6 +73,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private UUID selectedContractId;
     @Nullable
     private PrintIconButton printButton;
+    @Nullable
+    private Contract inspectedOffer;
+    private final ContractManifestView manifestView = new ContractManifestView();
 
     public TerminalScreen(TerminalMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -94,6 +101,17 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     protected void containerTick() {
         super.containerTick();
         updateControls();
+        if (inspectedOffer != null && !offerExists(inspectedOffer.id())) {
+            inspectedOffer = null;
+        }
+    }
+
+    private boolean offerExists(UUID contractId) {
+        for (int index = 0; index < Constants.DAILY_CONTRACT_OFFER_COUNT; index++) {
+            var contract = ContractItem.getContract(menu.slots.get(index).getItem());
+            if (contract.isPresent() && contract.get().id().equals(contractId)) return true;
+        }
+        return false;
     }
 
     private void updateControls() {
@@ -125,11 +143,25 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0) {
+        if (inspectedOffer != null) {
+            var action = manifestView.mouseClicked(mouseX, mouseY, button, width, height, inspectedOffer, false);
+            if (action == ContractManifestView.Action.CLOSE) {
+                inspectedOffer = null;
+            }
+            return true;
+        }
+        if (button == 0 || button == 1) {
             for (int index = 0; index < Constants.DAILY_CONTRACT_OFFER_COUNT; index++) {
                 var slot = menu.slots.get(index);
                 if (!isHovering(slot.x, slot.y, SLOT_SIZE, SLOT_SIZE, mouseX, mouseY)) continue;
                 var contract = ContractItem.getContract(slot.getItem());
+                if (button == 1) {
+                    if (contract.isPresent()) {
+                        inspectedOffer = contract.get();
+                        manifestView.resetScroll();
+                    }
+                    return true;
+                }
                 if (contract.isPresent()) {
                     selectedOffer = index;
                     selectedDay = menu.getOfferDay();
@@ -140,6 +172,45 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (inspectedOffer != null) {
+            manifestView.mouseScrolled(scrollY, inspectedOffer.lines().size());
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (inspectedOffer != null) {
+            manifestView.mouseDragged(mouseY, height, inspectedOffer.lines().size());
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (inspectedOffer != null) {
+            manifestView.mouseReleased();
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (inspectedOffer != null) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE || (minecraft != null && minecraft.options.keyInventory.matches(keyCode, scanCode))) {
+                inspectedOffer = null;
+                return true;
+            }
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
@@ -207,8 +278,14 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     @Override
     protected @NotNull List<Component> getTooltipFromContainerItem(@NotNull ItemStack stack) {
         if (hoveredSlot != null && menu.isOfferSlot(hoveredSlot.index)) {
-            return ContractItem.getContract(stack).map(contract -> ContractTooltip.details(contract, false))
-                    .orElseGet(() -> super.getTooltipFromContainerItem(stack));
+            return ContractItem.getContract(stack).map(contract -> {
+                List<Component> tooltip = new ArrayList<>(ContractTooltip.details(contract));
+                if (minecraft != null) {
+                    tooltip.add(Component.translatable("tooltip.sweetbusiness.contract.inspect_manifest",
+                            minecraft.options.keyUse.getTranslatedKeyMessage()).withStyle(ChatFormatting.BLUE));
+                }
+                return List.copyOf(tooltip);
+            }).orElseGet(() -> super.getTooltipFromContainerItem(stack));
         }
         return super.getTooltipFromContainerItem(stack);
     }
@@ -216,6 +293,16 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     @Override
     public void render(@NotNull GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         updateControls();
+        if (inspectedOffer != null) {
+            super.render(graphics, -1, -1, partialTick);
+            graphics.flush();
+            graphics.pose().pushPose();
+            graphics.pose().translate(0.0F, 0.0F, 400.0F);
+            manifestView.render(graphics, font, width, height, inspectedOffer, false, false, mouseX, mouseY);
+            graphics.flush();
+            graphics.pose().popPose();
+            return;
+        }
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
         if (!menu.getCarried().isEmpty()) return;

@@ -1,5 +1,6 @@
 package com.holysweet.sweetbusiness;
 
+import com.holysweet.sweetbusiness.client.ContractScreen;
 import com.holysweet.sweetbusiness.item.ContractItem;
 import com.holysweet.sweetbusiness.client.TerminalScreen;
 import com.holysweet.sweetbusiness.client.ShippingCrateScreen;
@@ -41,6 +42,8 @@ public class SweetBusinessClient {
     static void onItemTooltip(ItemTooltipEvent event) {
         ContractItem.getContract(event.getItemStack()).ifPresent(contract -> {
             var options = Minecraft.getInstance().options;
+            event.getToolTip().add(Component.translatable("tooltip.sweetbusiness.contract.open_manifest",
+                    options.keyUse.getTranslatedKeyMessage()).withStyle(ChatFormatting.BLUE));
             Component hint = Component.translatable(contract.isComplete()
                             ? "tooltip.sweetbusiness.contract.redeem" : "tooltip.sweetbusiness.contract.deliver",
                     options.keyShift.getTranslatedKeyMessage(), options.keyUse.getTranslatedKeyMessage());
@@ -50,6 +53,7 @@ public class SweetBusinessClient {
 
     @SubscribeEvent
     static void onClientSetup(FMLClientSetupEvent event) {
-        // Some client setup code
+        ContractItem.setManifestOpener((hand, stack) -> ContractItem.getContract(stack)
+                .ifPresent(contract -> Minecraft.getInstance().setScreen(new ContractScreen(hand, contract.id()))));
     }
 }

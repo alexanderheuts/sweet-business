@@ -13,7 +13,7 @@ import com.holysweet.sweetbusiness.event.ServerEventHandler;
 import com.holysweet.sweetbusiness.item.ModDataComponents;
 import com.holysweet.sweetbusiness.item.ModItems;
 import com.holysweet.sweetbusiness.menu.ModMenus;
-import com.holysweet.sweetbusiness.network.PrintTerminalPayload;
+import com.holysweet.sweetbusiness.network.ModPayloads;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -39,7 +39,7 @@ public class SweetBusiness {
         ModMenus.MENUS.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         modEventBus.addListener(ModItems::addToCreativeTab);
-        modEventBus.addListener(PrintTerminalPayload::register);
+        modEventBus.addListener(ModPayloads::register);
         modEventBus.addListener(ModBlockEntities::registerCapabilities);
         modEventBus.addListener(SweetBusiness::onConfigReloading);
 
