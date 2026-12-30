@@ -1,10 +1,8 @@
 {
-  "parent": "sweetbusiness:block/contract_terminal",
+  "parent": "minecraft:block/orientable",
   "textures": {
-    "casing": "minecraft:block/netherite_block",
-    "top": "minecraft:block/netherite_block",
-    "bottom": "minecraft:block/netherite_block",
-    "trim": "minecraft:block/polished_blackstone",
-    "indicator": "minecraft:block/redstone_block"
+    "top": "sweetbusiness:block/terminal_side_tier_4",
+    "front": "sweetbusiness:block/terminal_front_tier_4",
+    "side": "sweetbusiness:block/terminal_side_tier_4"
   }
 }

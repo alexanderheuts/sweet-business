@@ -33,19 +33,21 @@ import java.util.UUID;
 
 public final class TerminalMenu extends AbstractContainerMenu {
 
-    public static final int OFFER_X = 32;
-    public static final int OFFER_Y = 34;
-    public static final int OFFER_COLUMN_SPACING = 24;
+    public static final int OFFER_X = 33;
+    public static final int OFFER_Y = 42;
+    public static final int OFFER_COLUMN_SPACING = 22;
     public static final int OFFER_ROW_SPACING = 20;
     public static final int PAPER_INDEX = Constants.DAILY_CONTRACT_OFFER_COUNT;
     public static final int OUTPUT_INDEX = PAPER_INDEX + 1;
     private static final int PLAYER_START = OUTPUT_INDEX + 1;
     private static final int HOTBAR_START = PLAYER_START + 27;
     private static final int PLAYER_END = HOTBAR_START + 9;
-    public static final int PLAYER_INVENTORY_X = 42;
-    public static final int PLAYER_INVENTORY_Y = 158;
-    public static final int HOTBAR_Y = 216;
-    private static final int STORAGE_X = 140;
+    public static final int PLAYER_INVENTORY_X = 17;
+    public static final int PLAYER_INVENTORY_Y = 157;
+    public static final int HOTBAR_Y = 214;
+    public static final int STORAGE_X = 148;
+    public static final int PAPER_Y = 42;
+    public static final int OUTPUT_Y = 82;
 
     private final SimpleContainer previews = new SimpleContainer(Constants.DAILY_CONTRACT_OFFER_COUNT);
     private final DataSlot terminalTier = DataSlot.standalone();
@@ -53,6 +55,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
     private final DataSlot economyBuilding = DataSlot.standalone();
     private final DataSlot printing = DataSlot.standalone();
     private final DataSlot progress = DataSlot.standalone();
+    private final DataSlot ticksUntilRefresh = DataSlot.standalone();
     private final Player owner;
     @Nullable
     private final TerminalBlockEntity terminal;
@@ -81,6 +84,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
         addDataSlot(economyBuilding);
         addDataSlot(printing);
         addDataSlot(progress);
+        addDataSlot(ticksUntilRefresh);
         // Vanilla menu data packets carry 16-bit values; preserve all bits of the world day.
         for (int part = 0; part < Long.BYTES / Short.BYTES; part++) {
             int shift = part * Short.SIZE;
@@ -98,8 +102,8 @@ public final class TerminalMenu extends AbstractContainerMenu {
         }
         addOfferSlots();
         IItemHandler storage = terminal == null ? new TerminalInventory(() -> {}) : terminal.getInventory();
-        addStorageSlot(storage, TerminalInventory.PAPER_SLOT, 43);
-        addStorageSlot(storage, TerminalInventory.OUTPUT_SLOT, 105);
+        addStorageSlot(storage, TerminalInventory.PAPER_SLOT, PAPER_Y);
+        addStorageSlot(storage, TerminalInventory.OUTPUT_SLOT, OUTPUT_Y);
         MenuSlots.addPlayerInventory(inventory, PLAYER_INVENTORY_X, PLAYER_INVENTORY_Y, HOTBAR_Y, this::addSlot);
     }
 
@@ -157,6 +161,10 @@ public final class TerminalMenu extends AbstractContainerMenu {
         return progress.get();
     }
 
+    public int getTicksUntilRefresh() {
+        return ticksUntilRefresh.get();
+    }
+
     public boolean canPrint(int index) {
         return isOfferSlot(index) && areOffersReady() && !isPrinting()
                 && DailyContractOffers.tierOf(index) <= getTerminalTier()
@@ -192,6 +200,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
     private void refreshOffers() {
         if (terminal == null || !(owner instanceof ServerPlayer player) || !stillValid(player)) return;
         economyBuilding.set(EconomyBuildManager.getInstance().isBuilding(player.server) ? 1 : 0);
+        ticksUntilRefresh.set(ContractOfferManager.ticksUntilNextDay(player.server));
         var current = ContractOfferManager.getOffers(player.server, LedgerOwnerResolver.resolve(player)).orElse(null);
         if (current == displayedOffers) return;
         displayedOffers = current;

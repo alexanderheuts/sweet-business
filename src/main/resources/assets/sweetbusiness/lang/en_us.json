@@ -23,6 +23,7 @@
   "screen.sweetbusiness.terminal.tier": "Terminal tier: %s",
   "screen.sweetbusiness.terminal.unavailable": "Offers are not available yet.",
   "screen.sweetbusiness.terminal.refresh": "New offers each Minecraft day.",
+  "screen.sweetbusiness.terminal.refresh_in": "Refresh in:",
   "screen.sweetbusiness.terminal.locked": "Requires a tier %s terminal.",
   "screen.sweetbusiness.terminal.empty": "No offer. This slot refreshes next Minecraft day.",
   "tooltip.sweetbusiness.contract.request": "%s: %s",

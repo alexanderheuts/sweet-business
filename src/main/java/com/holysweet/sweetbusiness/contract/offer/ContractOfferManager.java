@@ -70,6 +70,11 @@ public final class ContractOfferManager {
         return contract;
     }
 
+    public static int ticksUntilNextDay(MinecraftServer server) {
+        long timeOfDay = Math.floorMod(server.overworld().getDayTime(), Constants.TICKS_PER_MINECRAFT_DAY);
+        return (int) (Constants.TICKS_PER_MINECRAFT_DAY - timeOfDay);
+    }
+
     private static long currentDay(MinecraftServer server) {
         return Math.floorDiv(server.overworld().getDayTime(), Constants.TICKS_PER_MINECRAFT_DAY);
     }

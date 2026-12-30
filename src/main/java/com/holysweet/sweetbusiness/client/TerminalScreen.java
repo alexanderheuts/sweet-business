@@ -1,18 +1,20 @@
 package com.holysweet.sweetbusiness.client;
 
-import com.holysweet.sweetbusiness.contract.offer.DailyContractOffers;
-import com.holysweet.sweetbusiness.menu.TerminalMenu;
+import com.holysweet.sweetbusiness.SweetBusiness;
 import com.holysweet.sweetbusiness.item.ContractItem;
 import com.holysweet.sweetbusiness.item.ContractTooltip;
+import com.holysweet.sweetbusiness.menu.TerminalMenu;
 import com.holysweet.sweetbusiness.network.PrintTerminalPayload;
 import com.holysweet.sweetbusiness.util.Constants;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -22,32 +24,69 @@ import java.util.UUID;
 
 public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
+    private static final ResourceLocation GUI_TEXTURE = ResourceLocation.fromNamespaceAndPath(
+            SweetBusiness.MODID, "textures/gui/contract_terminal.png");
+    private static final ResourceLocation CONTRACT_ICON_TEXTURE = ResourceLocation.fromNamespaceAndPath(
+            SweetBusiness.MODID, "textures/item/contract.png");
+    private static final ResourceLocation PAPER_ICON_TEXTURE = ResourceLocation.withDefaultNamespace(
+            "textures/item/paper.png");
+    private static final int TEXTURE_SIZE = 256;
+    private static final int ICON_SIZE = 16;
     private static final int SLOT_SIZE = ScreenDrawing.SLOT_SIZE;
     private static final int TEXT_COLOR = ScreenDrawing.TEXT_COLOR;
+    private static final int TITLE_COLOR = 0x1E2328;
+    private static final int CRT_TEXT_COLOR = 0x4CE680;
+    private static final int CRT_LOCKED_TEXT_COLOR = 0x28593E;
+    private static final int REFRESH_LABEL_COLOR = 0xAEB6BF;
+    private static final int LOCKED_ROW_OVERLAY = 0xAA08140E;
     private static final int GRID_WIDTH = (Constants.CONTRACT_OFFERS_PER_TIER - 1) * TerminalMenu.OFFER_COLUMN_SPACING + SLOT_SIZE;
-    private static final ItemStack LOCK_ICON = new ItemStack(Items.BARRIER);
+    private static final int ARROW_X = 151;
+    private static final int ARROW_Y = 62;
+    private static final int ARROW_WIDTH = 10;
+    private static final int ARROW_HEIGHT = 16;
+    private static final int ARROW_U = 198;
+    private static final int ARROW_V = 0;
+    private static final int SELECTION_SIZE = 20;
+    private static final int SELECTION_U = 198;
+    private static final int SELECTION_V = 28;
+    private static final int PADLOCK_WIDTH = 10;
+    private static final int PADLOCK_HEIGHT = 12;
+    private static final int PADLOCK_U = 198;
+    private static final int PADLOCK_V = 50;
+    private static final int BUTTON_X = 119;
+    private static final int BUTTON_Y = 62;
+    private static final int BAY_CENTER_X = 142;
+    private static final int BUTTON_U_NORMAL = 198;
+    private static final int BUTTON_U_HOVER = 216;
+    private static final int BUTTON_U_DISABLED = 234;
+    private static final int BUTTON_V = 66;
+    private static final int GHOST_ENVELOPE_U = 216;
+    private static final int GHOST_V = 86;
+
     private int selectedOffer = -1;
     private long selectedDay;
     @Nullable
     private UUID selectedContractId;
     @Nullable
-    private Button printButton;
+    private PrintIconButton printButton;
 
     public TerminalScreen(TerminalMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-        imageWidth = 246;
-        imageHeight = 240;
-        titleLabelX = 12;
-        titleLabelY = 10;
-        inventoryLabelX = TerminalMenu.PLAYER_INVENTORY_X;
-        inventoryLabelY = 146;
+        imageWidth = 194;
+        imageHeight = 238;
+        titleLabelX = 16;
+        titleLabelY = 11;
+        inventoryLabelX = 16;
+        inventoryLabelY = 147;
     }
 
     @Override
     protected void init() {
         super.init();
-        printButton = addRenderableWidget(Button.builder(Component.translatable("screen.sweetbusiness.terminal.print"),
-                button -> printSelected()).bounds(leftPos + 171, topPos + 73, 61, 20).build());
+        printButton = addRenderableWidget(new PrintIconButton(
+                leftPos + BUTTON_X, topPos + BUTTON_Y,
+                Component.translatable("screen.sweetbusiness.terminal.print"),
+                this::printSelected));
         updateControls();
     }
 
@@ -105,58 +144,60 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     @Override
     protected void renderBg(@NotNull GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        ScreenDrawing.drawPanel(graphics, leftPos, topPos, imageWidth, imageHeight);
-        graphics.fill(leftPos + 112, topPos + 27, leftPos + imageWidth - 12, topPos + 130, 0xFFB5B5B5);
-        for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
+        RenderSystem.enableBlend();
+        graphics.blit(GUI_TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, TEXTURE_SIZE, TEXTURE_SIZE);
+        if (selectedOffer >= 0) {
+            var selectedSlot = menu.slots.get(selectedOffer);
+            graphics.blit(GUI_TEXTURE, leftPos + selectedSlot.x - 2, topPos + selectedSlot.y - 2,
+                    SELECTION_U, SELECTION_V, SELECTION_SIZE, SELECTION_SIZE, TEXTURE_SIZE, TEXTURE_SIZE);
+        }
+        for (int tier = menu.getTerminalTier() + 1; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
             int y = topPos + TerminalMenu.OFFER_Y + (tier - Constants.MIN_CONTRACT_TIER) * TerminalMenu.OFFER_ROW_SPACING;
-            for (int column = 0; column < Constants.CONTRACT_OFFERS_PER_TIER; column++) {
-                int x = leftPos + TerminalMenu.OFFER_X + column * TerminalMenu.OFFER_COLUMN_SPACING;
-                if (DailyContractOffers.slotIndex(tier, column) == selectedOffer) {
-                    graphics.fill(x - 2, y - 2, x + SLOT_SIZE + 2, y + SLOT_SIZE + 2, 0xFFFFD35A);
-                }
-                ScreenDrawing.drawSlot(graphics, x, y);
-            }
-            if (tier > menu.getTerminalTier()) {
-                int x = leftPos + TerminalMenu.OFFER_X;
-                graphics.fill(x - 1, y - 1, x + GRID_WIDTH + 1, y + SLOT_SIZE + 1, 0xBB373737);
-                graphics.renderItem(LOCK_ICON, x + TerminalMenu.OFFER_COLUMN_SPACING, y);
+            int x = leftPos + TerminalMenu.OFFER_X;
+            graphics.fill(x - 1, y - 1, x + GRID_WIDTH + 1, y + SLOT_SIZE + 1, LOCKED_ROW_OVERLAY);
+            graphics.blit(GUI_TEXTURE, x + TerminalMenu.OFFER_COLUMN_SPACING + 3, y + 2,
+                    PADLOCK_U, PADLOCK_V, PADLOCK_WIDTH, PADLOCK_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
+        }
+        if (!menu.slots.get(TerminalMenu.PAPER_INDEX).hasItem()) {
+            RenderSystem.setShaderColor(0.35F, 0.38F, 0.42F, 0.55F);
+            graphics.blit(PAPER_ICON_TEXTURE, leftPos + TerminalMenu.STORAGE_X, topPos + TerminalMenu.PAPER_Y,
+                    0, 0, SLOT_SIZE, SLOT_SIZE, ICON_SIZE, ICON_SIZE);
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        }
+        if (!menu.slots.get(TerminalMenu.OUTPUT_INDEX).hasItem()) {
+            graphics.blit(GUI_TEXTURE, leftPos + TerminalMenu.STORAGE_X, topPos + TerminalMenu.OUTPUT_Y,
+                    GHOST_ENVELOPE_U, GHOST_V, SLOT_SIZE, SLOT_SIZE, TEXTURE_SIZE, TEXTURE_SIZE);
+        }
+        if (menu.isPrinting()) {
+            int filled = menu.getPrintProgress() * ARROW_HEIGHT / Constants.CONTRACT_PRINT_TICKS;
+            if (filled > 0) {
+                graphics.blit(GUI_TEXTURE, leftPos + ARROW_X, topPos + ARROW_Y,
+                        ARROW_U, ARROW_V, ARROW_WIDTH, filled, TEXTURE_SIZE, TEXTURE_SIZE);
             }
         }
-        for (int index = TerminalMenu.PAPER_INDEX; index < menu.slots.size(); index++) {
-            var slot = menu.slots.get(index);
-            ScreenDrawing.drawSlot(graphics, leftPos + slot.x, topPos + slot.y);
-        }
-        drawProgressArrow(graphics);
-    }
-
-    private void drawProgressArrow(GuiGraphics graphics) {
-        int x = leftPos + 148;
-        int y = topPos + 65;
-        graphics.fill(x - 2, y, x + 2, y + 22, 0xFF777777);
-        graphics.fill(x - 6, y + 20, x + 6, y + 23, 0xFF777777);
-        graphics.fill(x - 4, y + 23, x + 4, y + 26, 0xFF777777);
-        graphics.fill(x - 2, y + 26, x + 2, y + 29, 0xFF777777);
-        int filled = menu.getPrintProgress() * 22 / Constants.CONTRACT_PRINT_TICKS;
-        if (menu.isPrinting()) graphics.fill(x - 2, y, x + 2, y + filled, 0xFF66AA66);
     }
 
     @Override
     protected void renderLabels(@NotNull GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.drawString(font, title, titleLabelX, titleLabelY, TEXT_COLOR, false);
-        graphics.drawString(font, Component.translatable("screen.sweetbusiness.terminal.offers"), 16, 23, TEXT_COLOR, false);
+        int titleX = (imageWidth - font.width(title)) / 2;
+        graphics.drawString(font, title, titleX, titleLabelY, TITLE_COLOR, false);
+        graphics.drawString(font, Component.translatable("screen.sweetbusiness.terminal.offers"), 23, 29, CRT_TEXT_COLOR, false);
         for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
-            graphics.drawString(font, Integer.toString(tier), 18,
+            int color = tier <= menu.getTerminalTier() ? CRT_TEXT_COLOR : CRT_LOCKED_TEXT_COLOR;
+            graphics.drawString(font, Integer.toString(tier), 23,
                     TerminalMenu.OFFER_Y + (tier - Constants.MIN_CONTRACT_TIER) * TerminalMenu.OFFER_ROW_SPACING + 4,
-                    TEXT_COLOR, false);
+                    color, false);
         }
-        graphics.drawString(font, Component.translatable("screen.sweetbusiness.terminal.tier", menu.getTerminalTier()),
-                120, 29, TEXT_COLOR, false);
-        graphics.drawString(font, Component.translatable("screen.sweetbusiness.terminal.paper"), 164, 47, TEXT_COLOR, false);
-        graphics.drawString(font, Component.translatable("screen.sweetbusiness.terminal.output"), 164, 109, TEXT_COLOR, false);
-        graphics.drawString(font, Component.translatable(menu.areOffersReady()
-                        ? "screen.sweetbusiness.terminal.refresh" : unavailableMessage()),
-                16, 134, TEXT_COLOR, false);
+        Component refreshLabel = Component.translatable("screen.sweetbusiness.terminal.refresh_in");
+        graphics.drawString(font, refreshLabel, BAY_CENTER_X - font.width(refreshLabel) / 2, 116, REFRESH_LABEL_COLOR, false);
+        String countdown = menu.areOffersReady() ? formatRefreshTime(menu.getTicksUntilRefresh()) : "--:--";
+        graphics.drawString(font, countdown, BAY_CENTER_X - font.width(countdown) / 2, 128, CRT_TEXT_COLOR, false);
         graphics.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, TEXT_COLOR, false);
+    }
+
+    private static String formatRefreshTime(int ticks) {
+        int totalSeconds = (Math.max(0, ticks) + 19) / 20;
+        return String.format("%02d:%02d", totalSeconds / 60, totalSeconds % 60);
     }
 
     private String unavailableMessage() {
@@ -178,6 +219,20 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
         if (!menu.getCarried().isEmpty()) return;
+        if (printButton != null && printButton.isHovered()) {
+            graphics.renderTooltip(font, printButton.getMessage(), mouseX, mouseY);
+            return;
+        }
+        if (hoveredSlot != null && !hoveredSlot.hasItem()) {
+            if (hoveredSlot.index == TerminalMenu.PAPER_INDEX) {
+                graphics.renderTooltip(font, Component.translatable("screen.sweetbusiness.terminal.paper"), mouseX, mouseY);
+                return;
+            }
+            if (hoveredSlot.index == TerminalMenu.OUTPUT_INDEX) {
+                graphics.renderTooltip(font, Component.translatable("screen.sweetbusiness.terminal.output"), mouseX, mouseY);
+                return;
+            }
+        }
         int x = mouseX - leftPos;
         int y = mouseY - topPos;
         if (x < TerminalMenu.OFFER_X - 1 || x >= TerminalMenu.OFFER_X + GRID_WIDTH + 1) return;
@@ -191,6 +246,38 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         if (hoveredSlot != null && menu.isOfferSlot(hoveredSlot.index) && !hoveredSlot.hasItem()) {
             graphics.renderTooltip(font, Component.translatable(menu.areOffersReady()
                     ? "screen.sweetbusiness.terminal.empty" : unavailableMessage()), mouseX, mouseY);
+        }
+    }
+
+    private static final class PrintIconButton extends AbstractButton {
+
+        private final Runnable onPress;
+
+        private PrintIconButton(int x, int y, Component message, Runnable onPress) {
+            super(x, y, ICON_SIZE, ICON_SIZE, message);
+            this.onPress = onPress;
+        }
+
+        @Override
+        public void onPress() {
+            onPress.run();
+        }
+
+        @Override
+        protected void renderWidget(@NotNull GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            RenderSystem.enableBlend();
+            int u = !active ? BUTTON_U_DISABLED : isHoveredOrFocused() ? BUTTON_U_HOVER : BUTTON_U_NORMAL;
+            graphics.blit(GUI_TEXTURE, getX(), getY(), u, BUTTON_V, width, height, TEXTURE_SIZE, TEXTURE_SIZE);
+            if (!active) {
+                RenderSystem.setShaderColor(0.55F, 0.55F, 0.55F, 0.7F);
+            }
+            graphics.blit(CONTRACT_ICON_TEXTURE, getX(), getY(), 0, 0, width, height, ICON_SIZE, ICON_SIZE);
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        }
+
+        @Override
+        protected void updateWidgetNarration(@NotNull NarrationElementOutput output) {
+            defaultButtonNarrationText(output);
         }
     }
 }
