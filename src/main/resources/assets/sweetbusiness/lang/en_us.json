@@ -40,7 +40,7 @@
   "message.sweetbusiness.terminal.busy": "This terminal is already printing.",
   "block.sweetbusiness.shipping_crate": "Shipping Crate",
   "screen.sweetbusiness.shipping_crate.contract": "Contract",
-  "screen.sweetbusiness.shipping_crate.delivery": "Use automation to deliver items.",
+  "screen.sweetbusiness.shipping_crate.delivery": "Use automation to insert & deliver items.",
   "message.sweetbusiness.economy.building": "Economy is building. Contract generation will be available when ready.",
   "message.sweetbusiness.economy.rebuilding": "Economy is rebuilding. The existing economy remains available.",
   "message.sweetbusiness.economy.rebuilt": "Economy rebuilt in %s seconds.",

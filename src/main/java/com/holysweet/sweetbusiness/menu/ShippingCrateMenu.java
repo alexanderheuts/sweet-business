@@ -16,6 +16,12 @@ import org.jetbrains.annotations.Nullable;
 
 public final class ShippingCrateMenu extends AbstractContainerMenu {
 
+    public static final int CONTRACT_SLOT_X = 30;
+    public static final int CONTRACT_SLOT_Y = 40;
+    public static final int PLAYER_INVENTORY_X = 17;
+    public static final int PLAYER_INVENTORY_Y = 85;
+    public static final int HOTBAR_Y = 142;
+
     private static final int PLAYER_START = 1;
     private static final int HOTBAR_START = PLAYER_START + 27;
     private static final int PLAYER_END = HOTBAR_START + 9;
@@ -32,14 +38,14 @@ public final class ShippingCrateMenu extends AbstractContainerMenu {
         owner = inventory.player;
         this.crate = crate;
         IItemHandler storage = crate == null ? new ShippingCrateInventory(() -> {}) : crate.getContractInventory();
-        addSlot(new SlotItemHandler(storage, ShippingCrateInventory.CONTRACT_SLOT, 80, 28) {
+        addSlot(new SlotItemHandler(storage, ShippingCrateInventory.CONTRACT_SLOT, CONTRACT_SLOT_X, CONTRACT_SLOT_Y) {
             @Override
             public void setChanged() {
                 super.setChanged();
                 if (crate != null) crate.setChanged();
             }
         });
-        MenuSlots.addPlayerInventory(inventory, 8, 84, 142, this::addSlot);
+        MenuSlots.addPlayerInventory(inventory, PLAYER_INVENTORY_X, PLAYER_INVENTORY_Y, HOTBAR_Y, this::addSlot);
     }
 
     @Override

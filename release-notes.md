@@ -31,6 +31,7 @@
 ### Improved
 - **Custom textures:** Added custom textures for the Shipping Crate, all five Contract Terminal tiers, and the Contract item.
 - **Contract Terminal GUI redesign:** Replaced the plain terminal screen with a custom retro CRT layout matching the terminal blocks, a centered nameplate plaque, subtle locked-tier padlocks, ghost slot icons, a compact 16×16 contract-icon Print button, and a live real-time offer refresh countdown timer.
+- **Shipping Crate GUI redesign:** Replaced the plain Shipping Crate screen with a matching mahogany-framed layout, centered nameplate plaque, recessed shipping bay with a ghost contract slot icon, and clearer automation instructions.
 - **Non-blocking baremetal export:** `/sb export unresolved-baremetal` now runs in the background off the server thread and posts the export result when finished.
 - **Config reload reminder:** Editing and reloading economy-affecting config files now logs an info reminder to run `/reload` so the economy rebuilds with the new settings.
 - **Consistent command messaging:** `/sb` commands now share the same economy-building / economy-unavailable messages.
