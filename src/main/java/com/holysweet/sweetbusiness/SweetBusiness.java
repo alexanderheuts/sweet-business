@@ -7,14 +7,17 @@ import com.holysweet.sweetbusiness.config.ContractConfig;
 import com.holysweet.sweetbusiness.config.ServerConfig;
 import com.holysweet.sweetbusiness.config.TierConfig;
 import com.holysweet.sweetbusiness.config.ValuationConfig;
+import com.holysweet.sweetbusiness.contract.offer.ContractOfferManager;
 import com.holysweet.sweetbusiness.event.ContractLootEventHandler;
 import com.holysweet.sweetbusiness.event.LedgerEventHandler;
 import com.holysweet.sweetbusiness.event.ServerEventHandler;
 import com.holysweet.sweetbusiness.integration.DisplayIntegrations;
+import com.holysweet.sweetbusiness.integration.TeamIntegrations;
 import com.holysweet.sweetbusiness.item.ModDataComponents;
 import com.holysweet.sweetbusiness.item.ModItems;
 import com.holysweet.sweetbusiness.menu.ModMenus;
 import com.holysweet.sweetbusiness.network.ModPayloads;
+import com.holysweet.sweetbusiness.progression.LedgerOwnerResolver;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -44,6 +47,8 @@ public class SweetBusiness {
         modEventBus.addListener(ModBlockEntities::registerCapabilities);
         modEventBus.addListener(SweetBusiness::onConfigReloading);
         DisplayIntegrations.register(modEventBus);
+        LedgerOwnerResolver.setMembershipListener(ContractOfferManager::onMembershipChanged);
+        TeamIntegrations.register();
 
         NeoForge.EVENT_BUS.register(new ServerEventHandler());
         NeoForge.EVENT_BUS.register(new LedgerEventHandler());

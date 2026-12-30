@@ -52,4 +52,11 @@ public final class ItemLedger {
         dirty = true;
         return true;
     }
+
+    boolean mergeFrom(Set<ResourceLocation> items) {
+        if (items.isEmpty() || !discoveredItems.addAll(items)) return false;
+
+        dirty = true;
+        return true;
+    }
 }

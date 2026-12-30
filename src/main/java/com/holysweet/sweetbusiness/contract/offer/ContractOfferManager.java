@@ -3,10 +3,12 @@ package com.holysweet.sweetbusiness.contract.offer;
 import com.holysweet.sweetbusiness.contract.Contract;
 import com.holysweet.sweetbusiness.contract.ContractGenerationService;
 import com.holysweet.sweetbusiness.contract.ContractRules;
+import com.holysweet.sweetbusiness.progression.LedgerOwnerResolver;
 import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import net.minecraft.server.MinecraftServer;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -73,6 +75,24 @@ public final class ContractOfferManager {
     public static int ticksUntilNextDay(MinecraftServer server) {
         long timeOfDay = Math.floorMod(server.overworld().getDayTime(), Constants.TICKS_PER_MINECRAFT_DAY);
         return (int) (Constants.TICKS_PER_MINECRAFT_DAY - timeOfDay);
+    }
+
+    public static void onMembershipChanged(MinecraftServer server, UUID playerId, UUID previousOwnerId,
+                                           UUID currentOwnerId, LedgerOwnerResolver.Transition transition) {
+        requireServerThread(server);
+        if (previousOwnerId.equals(currentOwnerId)) return;
+        long today = currentDay(server);
+        var data = ContractOffersSavedData.get(server);
+        var emptyToday = new DailyContractOffers(today, Map.of());
+
+        switch (transition) {
+            case CREATED_TEAM -> {
+                data.find(previousOwnerId).filter(offers -> offers.day() == today)
+                        .ifPresent(offers -> data.put(currentOwnerId, offers));
+                data.put(playerId, emptyToday);
+            }
+            case JOINED_TEAM, LEFT_TEAM -> data.put(playerId, emptyToday);
+        }
     }
 
     private static long currentDay(MinecraftServer server) {

@@ -29,6 +29,13 @@ sourceSets.main.resources {
 repositories {
     maven { url = 'https://maven.createmod.net' }
     maven { url = 'https://maven.ithundxr.dev/snapshots' }
+    maven {
+        url = 'https://maven.ftb.dev/releases'
+        content {
+            includeGroup 'dev.ftb.mods'
+        }
+    }
+    maven { url = 'https://maven.architectury.dev/' }
 }
 
 base {
@@ -126,6 +133,7 @@ dependencies {
     localImplementation "com.tterrag.registrate:Registrate:${registrate_version}"
     compileOnly "dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}"
     localRuntime "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
+    localImplementation "dev.ftb.mods:ftb-teams-neoforge:${ftb_teams_version}"
 
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime

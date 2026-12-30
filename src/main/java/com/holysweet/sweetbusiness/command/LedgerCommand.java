@@ -24,14 +24,15 @@ public class LedgerCommand {
     private static int execute(CommandContext<CommandSourceStack> context, boolean includeCraftables) throws CommandSyntaxException {
         var source = context.getSource();
         var player = source.getPlayerOrException();
-        var ledger = LedgerSavedData.get(source.getServer()).getLedger(LedgerOwnerResolver.resolve(player));
+        var owner = LedgerOwnerResolver.resolveOwner(player);
+        var ledger = LedgerSavedData.get(source.getServer()).getLedger(owner.id());
 
         String craftableSummary = includeCraftables
                 ? " | CraftableSet: " + CraftableSetManager.getInstance()
                         .getCraftableItems(source.getServer(), ledger.getOwnerId()).size()
                 : "";
-        String message = String.format("Ledger | Discovered items: %d%s | Dirty: %s",
-                ledger.getDiscoveredItemCount(), craftableSummary, ledger.isDirty());
+        String message = String.format("Ledger (%s) | Discovered items: %d%s | Dirty: %s",
+                owner.label(), ledger.getDiscoveredItemCount(), craftableSummary, ledger.isDirty());
         source.sendSuccess(() -> Component.literal(message), false);
         return Command.SINGLE_SUCCESS;
     }
