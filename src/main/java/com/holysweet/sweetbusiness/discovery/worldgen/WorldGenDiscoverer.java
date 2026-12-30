@@ -65,7 +65,7 @@ public final class WorldGenDiscoverer {
                                     }
                                 } catch (RuntimeException | LinkageError exception) {
                                     failures.computeIfAbsent(dimension, ignored -> new HashSet<>()).add(
-                                            featureRegistry.getKey(feature) + ": " + exception.getMessage());
+                                            featureRegistry.getKey(feature) + ": " + DiscoveryWork.describeFailure(exception));
                                 }
                             }
                         }

@@ -25,15 +25,16 @@ public final class ExportHandler {
     public record ExportResult(Path path, int rowCount) {}
 
     public static Optional<ExportResult> export(ExportReport report, MinecraftServer server) throws IOException {
-        String name = report.name();
-        ExportReport.validateName(name);
-
         Optional<ExportData> snapshot = report.snapshot(server);
         if (snapshot.isEmpty()) return Optional.empty();
+        return Optional.of(write(report.name(), snapshot.get()));
+    }
 
+    public static ExportResult write(String name, ExportData data) throws IOException {
+        ExportReport.validateName(name);
         Path directory = FMLPaths.CONFIGDIR.get().resolve(SweetBusiness.MODID).resolve("export").toAbsolutePath().normalize();
         Files.createDirectories(directory);
-        return Optional.of(writeExport(directory, name, snapshot.get()));
+        return writeExport(directory, name, data);
     }
 
     private static ExportResult writeExport(Path directory, String name, ExportData data) throws IOException {

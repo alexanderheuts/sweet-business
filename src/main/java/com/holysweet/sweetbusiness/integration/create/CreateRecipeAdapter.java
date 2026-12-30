@@ -5,6 +5,7 @@ import com.holysweet.sweetbusiness.discovery.recipe.ProcessingRoute;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeAdapter;
 import com.simibubi.create.AllRecipeTypes;
 import com.simibubi.create.content.kinetics.crafter.MechanicalCraftingRecipe;
+import com.simibubi.create.content.kinetics.deployer.ItemApplicationRecipe;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipe;
 import net.minecraft.core.HolderLookup;
@@ -19,6 +20,7 @@ import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.neoforged.neoforge.common.crafting.SizedIngredient;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -48,8 +50,9 @@ public final class CreateRecipeAdapter implements RecipeAdapter {
         if (holder.value() instanceof ProcessingRecipe<?, ?> recipe) {
             var outputs = recipe.getRollableResults().stream()
                     .map(output -> new ItemResult(output.getStack(), Math.min(1, output.getChance()))).toList();
+            Set<Item> reusableItems = reusableHeldItems(recipe);
             var direct = new Contents(items(holder), recipe.getFluidIngredients(), outputs, recipe.getFluidResults(),
-                    route("direct", Heat.valueOf(recipe.getRequiredHeat().name())));
+                    route("direct", Heat.valueOf(recipe.getRequiredHeat().name())), reusableItems);
             List<Contents> routes = new ArrayList<>();
             routes.add(direct);
             if ((recipe.getType() == AllRecipeTypes.SANDPAPER_POLISHING.getType()
@@ -57,7 +60,7 @@ public final class CreateRecipeAdapter implements RecipeAdapter {
                     && AllRecipeTypes.CAN_BE_AUTOMATED.test(holder)) {
                 // Tools and their wear are not additional economic inputs in this model.
                 routes.add(new Contents(direct.items(), direct.fluids(), direct.itemOutputs(), direct.fluidOutputs(),
-                        route("deployer", Heat.UNSPECIFIED)));
+                        route("deployer", Heat.UNSPECIFIED), reusableItems));
             }
             return Optional.of(routes);
         }
@@ -81,6 +84,7 @@ public final class CreateRecipeAdapter implements RecipeAdapter {
         if (!AllRecipeTypes.CAN_BE_AUTOMATED.test(holder)) return routes;
         if (recipe.getType() != RecipeType.SMELTING && recipe.getType() != RecipeType.BLASTING
                 && recipe.getType() != RecipeType.SMOKING) return routes;
+        if (recipe.getIngredients().isEmpty()) return routes;
 
         List<ItemStack> accepted = new ArrayList<>();
         boolean smoking = recipe.getType() == RecipeType.SMOKING;
@@ -112,6 +116,17 @@ public final class CreateRecipeAdapter implements RecipeAdapter {
                 selected.get().value().getResultItem(level.registryAccess()),
                 smoking.get().value().getResultItem(level.registryAccess()))) return Optional.empty();
         return selected;
+    }
+
+    private static Set<Item> reusableHeldItems(ProcessingRecipe<?, ?> recipe) {
+        if (!(recipe instanceof ItemApplicationRecipe application) || !application.shouldKeepHeldItem()) {
+            return Set.of();
+        }
+        Set<Item> reusable = new HashSet<>();
+        for (ItemStack stack : application.getRequiredHeldItem().getItems()) {
+            if (!stack.isEmpty()) reusable.add(stack.getItem());
+        }
+        return Set.copyOf(reusable);
     }
 
     private static List<SizedIngredient> items(RecipeHolder<?> holder) {

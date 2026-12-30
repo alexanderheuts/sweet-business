@@ -1,6 +1,5 @@
 package com.holysweet.sweetbusiness.valuation.worldgen;
 
-import com.holysweet.sweetbusiness.config.ValuationConfig;
 import com.holysweet.sweetbusiness.evaluation.block.TierResolver;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -22,13 +21,12 @@ public final class ChunkStandardEvaluator {
 
     private ChunkStandardEvaluator() {}
 
-    public static Map<Block, Double> calculateAnchorValues(Map<Block, Double> oreVolumes, Set<Block> generatedTerrain) {
+    public static Map<Block, Double> calculateAnchorValues(Map<Block, Double> oreVolumes, Set<Block> generatedTerrain,
+                                                           double terrainBaseline) {
         Map<Block, Double> finalValues = new HashMap<>();
         Map<Block, Double> fancyVolumes = new HashMap<>();
 
-        double boringBlockValue = ValuationConfig.TERRAIN_BASELINE.get();
-
-        generatedTerrain.forEach(block -> finalValues.put(block, boringBlockValue));
+        generatedTerrain.forEach(block -> finalValues.put(block, terrainBaseline));
 
         for (Map.Entry<Block, Double> entry : oreVolumes.entrySet()) {
             if (!Double.isFinite(entry.getValue()) || entry.getValue() <= 0) continue;
@@ -98,6 +96,7 @@ public final class ChunkStandardEvaluator {
     }
 
     private static void logDebugValues(Map<Block, Double> finalValues) {
+        if (!LOGGER.isDebugEnabled()) return;
         LOGGER.debug("=== Sweet Business: Chunk Standard Valuation Results ===");
         finalValues.entrySet().stream()
                 .sorted(Map.Entry.<Block, Double>comparingByValue().reversed())

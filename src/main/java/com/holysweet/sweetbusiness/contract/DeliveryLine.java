@@ -17,6 +17,9 @@ public record DeliveryLine(ResourceLocation itemId, int requiredQuantity, int de
         if (!Double.isFinite(unitValue) || unitValue <= 0) {
             throw new IllegalArgumentException("Unit value must be finite and positive");
         }
+        if (!Double.isFinite(requiredQuantity * unitValue)) {
+            throw new IllegalArgumentException("Delivery line value must be finite");
+        }
     }
 
     public DeliveryLine(ResourceLocation itemId, int requiredQuantity, double unitValue) {

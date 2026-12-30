@@ -11,6 +11,7 @@ import com.holysweet.sweetbusiness.export.report.RecipeOutputReport;
 import com.holysweet.sweetbusiness.export.report.RecipeAssemblyReport;
 import com.holysweet.sweetbusiness.export.report.UnresolvedReport;
 import com.holysweet.sweetbusiness.export.report.ValuationReport;
+import com.holysweet.sweetbusiness.valuation.build.EconomyBuildManager;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -65,26 +66,57 @@ public final class ExportCommand {
     }
 
     private static int execute(CommandSourceStack source, ExportReport report) {
+        if (report instanceof BaremetalUnresolvedReport) {
+            return executeBaremetalAsync(source, report.name());
+        }
         try {
             var result = ExportHandler.export(report, source.getServer());
             if (result.isEmpty()) {
                 source.sendFailure(Component.literal("Export data unavailable for " + report.name() + "."));
                 return 0;
             }
-            String path = result.get().path().toString();
-            Component link = Component.literal(path).withStyle(style -> style
-                    .withColor(ChatFormatting.AQUA)
-                    .withUnderlined(true)
-                    .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, path))
-                    .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                            Component.literal("Click to copy export path"))));
-            source.sendSuccess(() -> Component.literal("Exported " + result.get().rowCount() + " rows to ")
-                    .append(link), false);
+            sendSuccess(source, result.get());
             return Command.SINGLE_SUCCESS;
         } catch (IOException | RuntimeException exception) {
             LOGGER.error("Could not export report {}", report.name(), exception);
             source.sendFailure(Component.literal("Could not export " + report.name() + "; see server log for details."));
             return 0;
         }
+    }
+
+    private static int executeBaremetalAsync(CommandSourceStack source, String reportName) {
+        var economy = CommandSupport.requireEconomy(source);
+        if (economy.isEmpty()) return 0;
+        var inputs = economy.get().inputs();
+        var server = source.getServer();
+        boolean queued = EconomyBuildManager.getInstance().submitDiagnostic(server, () -> {
+            try {
+                var data = BaremetalUnresolvedReport.compute(inputs);
+                var result = ExportHandler.write(reportName, data);
+                server.execute(() -> sendSuccess(source, result));
+            } catch (IOException | RuntimeException exception) {
+                LOGGER.error("Could not export report {}", reportName, exception);
+                server.execute(() -> source.sendFailure(
+                        Component.literal("Could not export " + reportName + "; see server log for details.")));
+            }
+        });
+        if (!queued) {
+            source.sendFailure(Component.literal("Background worker is unavailable for " + reportName + "."));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("Exporting " + reportName + " in the background..."), false);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static void sendSuccess(CommandSourceStack source, ExportHandler.ExportResult result) {
+        String path = result.path().toString();
+        Component link = Component.literal(path).withStyle(style -> style
+                .withColor(ChatFormatting.AQUA)
+                .withUnderlined(true)
+                .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, path))
+                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                        Component.literal("Click to copy export path"))));
+        source.sendSuccess(() -> Component.literal("Exported " + result.rowCount() + " rows to ")
+                .append(link), false);
     }
 }

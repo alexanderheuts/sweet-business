@@ -1,5 +1,6 @@
 package com.holysweet.sweetbusiness.valuation.block;
 
+import com.holysweet.sweetbusiness.valuation.ValueMath;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
@@ -31,12 +32,15 @@ public final class BlockDropEvaluator {
             double averageYield = entry.getValue();
 
             // Ignore impossible drops or empty air
-            if (averageYield <= 0 || droppedItem == Items.AIR) {
+            if (!Double.isFinite(averageYield) || averageYield <= 0 || droppedItem == Items.AIR) {
                 continue;
             }
 
             // The Core Math: Block Value / Average Drop Yield
             double dropValue = blockAnchorValue / averageYield;
+            if (!ValueMath.isUsable(dropValue)) {
+                continue;
+            }
 
             evaluatedItems.put(droppedItem, dropValue);
         }

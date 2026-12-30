@@ -77,8 +77,12 @@ public final class CropDiscoverer {
         Map<Item, List<RecipeHolder<?>>> recipesByOutput = new HashMap<>();
         return work.forEach(level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING), holder ->
                 work.submit("seed_recipe", holder.id() + " | seed recipe index", () -> {
-                    Item output = holder.value().getResultItem(level.registryAccess()).getItem();
-                    recipesByOutput.computeIfAbsent(output, ignored -> new ArrayList<>()).add(holder);
+                    try {
+                        Item output = holder.value().getResultItem(level.registryAccess()).getItem();
+                        recipesByOutput.computeIfAbsent(output, ignored -> new ArrayList<>()).add(holder);
+                    } catch (RuntimeException | LinkageError ignored) {
+                        // Ignore broken modded recipes so crop discovery can finish cleanly.
+                    }
                     return null;
                 })).thenCompose(ignored -> work.forEach(BuiltInRegistries.ITEM, item -> {
             if (!(item instanceof BlockItem blockItem) || !(blockItem.getBlock() instanceof CropBlock crop)) {

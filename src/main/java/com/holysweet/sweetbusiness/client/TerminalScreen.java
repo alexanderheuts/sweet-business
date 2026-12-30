@@ -1,5 +1,6 @@
 package com.holysweet.sweetbusiness.client;
 
+import com.holysweet.sweetbusiness.contract.offer.DailyContractOffers;
 import com.holysweet.sweetbusiness.menu.TerminalMenu;
 import com.holysweet.sweetbusiness.item.ContractItem;
 import com.holysweet.sweetbusiness.item.ContractTooltip;
@@ -21,8 +22,8 @@ import java.util.UUID;
 
 public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> {
 
-    private static final int SLOT_SIZE = 16;
-    private static final int TEXT_COLOR = 0x404040;
+    private static final int SLOT_SIZE = ScreenDrawing.SLOT_SIZE;
+    private static final int TEXT_COLOR = ScreenDrawing.TEXT_COLOR;
     private static final int GRID_WIDTH = (Constants.CONTRACT_OFFERS_PER_TIER - 1) * TerminalMenu.OFFER_COLUMN_SPACING + SLOT_SIZE;
     private static final ItemStack LOCK_ICON = new ItemStack(Items.BARRIER);
     private int selectedOffer = -1;
@@ -104,18 +105,16 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     @Override
     protected void renderBg(@NotNull GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, 0xFF373737);
-        graphics.fill(leftPos + 1, topPos + 1, leftPos + imageWidth - 1, topPos + imageHeight - 1, 0xFFFFFFFF);
-        graphics.fill(leftPos + 3, topPos + 3, leftPos + imageWidth - 3, topPos + imageHeight - 3, 0xFFC6C6C6);
+        ScreenDrawing.drawPanel(graphics, leftPos, topPos, imageWidth, imageHeight);
         graphics.fill(leftPos + 112, topPos + 27, leftPos + imageWidth - 12, topPos + 130, 0xFFB5B5B5);
         for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
             int y = topPos + TerminalMenu.OFFER_Y + (tier - Constants.MIN_CONTRACT_TIER) * TerminalMenu.OFFER_ROW_SPACING;
             for (int column = 0; column < Constants.CONTRACT_OFFERS_PER_TIER; column++) {
                 int x = leftPos + TerminalMenu.OFFER_X + column * TerminalMenu.OFFER_COLUMN_SPACING;
-                if ((tier - Constants.MIN_CONTRACT_TIER) * Constants.CONTRACT_OFFERS_PER_TIER + column == selectedOffer) {
+                if (DailyContractOffers.slotIndex(tier, column) == selectedOffer) {
                     graphics.fill(x - 2, y - 2, x + SLOT_SIZE + 2, y + SLOT_SIZE + 2, 0xFFFFD35A);
                 }
-                drawSlot(graphics, x, y);
+                ScreenDrawing.drawSlot(graphics, x, y);
             }
             if (tier > menu.getTerminalTier()) {
                 int x = leftPos + TerminalMenu.OFFER_X;
@@ -125,15 +124,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         }
         for (int index = TerminalMenu.PAPER_INDEX; index < menu.slots.size(); index++) {
             var slot = menu.slots.get(index);
-            drawSlot(graphics, leftPos + slot.x, topPos + slot.y);
+            ScreenDrawing.drawSlot(graphics, leftPos + slot.x, topPos + slot.y);
         }
         drawProgressArrow(graphics);
-    }
-
-    private static void drawSlot(GuiGraphics graphics, int x, int y) {
-        graphics.fill(x - 1, y - 1, x + SLOT_SIZE + 1, y + SLOT_SIZE + 1, 0xFFFFFFFF);
-        graphics.fill(x - 1, y - 1, x + SLOT_SIZE, y + SLOT_SIZE, 0xFF373737);
-        graphics.fill(x, y, x + SLOT_SIZE, y + SLOT_SIZE, 0xFF8B8B8B);
     }
 
     private void drawProgressArrow(GuiGraphics graphics) {
@@ -184,6 +177,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         updateControls();
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
+        if (!menu.getCarried().isEmpty()) return;
         int x = mouseX - leftPos;
         int y = mouseY - topPos;
         if (x < TerminalMenu.OFFER_X - 1 || x >= TerminalMenu.OFFER_X + GRID_WIDTH + 1) return;

@@ -4,8 +4,8 @@ import com.holysweet.sweetbusiness.discovery.recipe.ProcessingRoute;
 import com.holysweet.sweetbusiness.discovery.recipe.ProcessingRoute.Heat;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeKey;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.TierSource;
+import com.holysweet.sweetbusiness.evaluation.recipe.RecipeTypeEvaluator.RecipeTypeProperties;
+import com.holysweet.sweetbusiness.evaluation.recipe.RecipeTypeEvaluator.TierSource;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.List;

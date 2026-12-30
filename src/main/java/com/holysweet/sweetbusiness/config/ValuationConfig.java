@@ -2,7 +2,6 @@ package com.holysweet.sweetbusiness.config;
 
 import com.holysweet.sweetbusiness.util.Constants;
 import net.neoforged.neoforge.common.ModConfigSpec;
-import net.minecraft.resources.ResourceLocation;
 
 import java.util.HashMap;
 import java.util.List;
@@ -105,20 +104,20 @@ public final class ValuationConfig {
                                 "minecraft:warped_stem=0.1",
                                 "minecraft:stripped_warped_stem=0.1"
                         ),
-                        () -> "",
-                        ValuationConfig::validateAnchorEntry);
+                        () -> "minecraft:stone=0.002;1",
+                        ConfigValidators::isAnchor);
 
         BASE_TAGS = builder
                 .comment("Define base tags, starting values, and optional tech levels.",
                         "Format: 'namespace:tag_id=value;techLevel' (Do NOT use the # prefix)")
                 .defineListAllowEmpty("baseTags", List.of(),
                         () -> "minecraft:logs=0.1",
-                        ValuationConfig::validateAnchorEntry);
+                        ConfigValidators::isAnchor);
 
         RECIPE_BLACKLIST = builder
                 .comment("Recipe IDs excluded from valuation across all processing routes. Intended for bootstrap or starter recipes that should unlock progression without determining economic values.")
                 .defineListAllowEmpty("recipeBlacklist", List.of(), () -> "minecraft:example_recipe",
-                        ValuationConfig::validateResourceId);
+                        ConfigValidators::isResourceId);
 
         builder.pop();
 
@@ -135,7 +134,7 @@ public final class ValuationConfig {
                         "Format: 'namespace:fluid_id=value;techLevel' (tier optional, defaults to 1).",
                         "Use the source fluid ID; flowing variants refer to the same fluid.")
                 .defineListAllowEmpty("baseFluids", List.of(), () -> "minecraft:water=0.002;1",
-                        ValuationConfig::validateFluidAnchor);
+                        ConfigValidators::isAnchor);
         builder.pop();
 
         builder.push("worldgen");
@@ -145,7 +144,7 @@ public final class ValuationConfig {
                         "Does not exclude items, recipes, mob loot, or explicit config anchors.",
                         "Example: [\"minecraft:the_nether\", \"minecraft:the_end\"]")
                 .defineListAllowEmpty("excludedDimensions", List.of(), () -> "minecraft:the_nether",
-                        ValuationConfig::validateResourceId);
+                        ConfigValidators::isResourceId);
         builder.pop();
 
         builder.comment("Percentage markups added together for each recipe's processing step.")
@@ -178,46 +177,4 @@ public final class ValuationConfig {
 
         SPEC = builder.build();
     }
-
-    private static boolean validateResourceId(Object value) {
-        if (!(value instanceof String id)) return false;
-        int separator = id.indexOf(':');
-        return separator > 0 && separator < id.length() - 1 && ResourceLocation.tryParse(id) != null;
-    }
-
-    private static boolean validateFluidAnchor(Object value) {
-        if (!(value instanceof String entry)) return false;
-        String[] parts = entry.split("=", -1);
-        if (parts.length != 2 || !validateResourceId(parts[0])) return false;
-        String[] settings = parts[1].split(";", -1);
-        if (settings.length < 1 || settings.length > 2) return false;
-        try {
-            double price = Double.parseDouble(settings[0]);
-            int tier = settings.length == 2 ? Integer.parseInt(settings[1]) : Constants.BASE_TECH_LEVEL;
-            return Double.isFinite(price) && price > 0
-                    && tier >= Constants.MIN_CONTRACT_TIER && tier <= Constants.MAX_CONTRACT_TIER;
-        } catch (NumberFormatException exception) {
-            return false;
-        }
-    }
-
-    private static boolean validateAnchorEntry(Object obj) {
-        if (obj instanceof String str) {
-            String[] parts = str.split("=");
-            if (parts.length == 2) {
-                try {
-                    String[] valParts = parts[1].split(";");
-                    Double.parseDouble(valParts[0]);
-                    if (valParts.length > 1) {
-                        Integer.parseInt(valParts[1]);
-                    }
-                    return true;
-                } catch (NumberFormatException e) {
-                    return false;
-                }
-            }
-        }
-        return false;
-    }
-
 }

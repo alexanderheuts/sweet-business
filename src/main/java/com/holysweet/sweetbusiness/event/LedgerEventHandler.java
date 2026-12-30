@@ -1,5 +1,6 @@
 package com.holysweet.sweetbusiness.event;
 
+import com.holysweet.sweetbusiness.progression.LedgerOwnerResolver;
 import com.holysweet.sweetbusiness.progression.LedgerSavedData;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -9,8 +10,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-
-import java.util.UUID;
 
 public class LedgerEventHandler {
 
@@ -41,20 +40,19 @@ public class LedgerEventHandler {
 
     private static void recordItem(Player player, ItemStack stack) {
         if (!(player instanceof ServerPlayer serverPlayer) || stack.isEmpty()) return;
-
-        LedgerSavedData.get(serverPlayer.server)
-                .recordItem(resolveOwnerId(serverPlayer), BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        LedgerSavedData data = LedgerSavedData.get(serverPlayer.server);
+        data.recordItem(LedgerOwnerResolver.resolve(serverPlayer), BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
     private static void recordInventory(Player player) {
         if (!(player instanceof ServerPlayer serverPlayer)) return;
-
+        LedgerSavedData data = LedgerSavedData.get(serverPlayer.server);
+        var ownerId = LedgerOwnerResolver.resolve(serverPlayer);
         for (int slot = 0; slot < serverPlayer.getInventory().getContainerSize(); slot++) {
-            recordItem(serverPlayer, serverPlayer.getInventory().getItem(slot));
+            ItemStack stack = serverPlayer.getInventory().getItem(slot);
+            if (!stack.isEmpty()) {
+                data.recordItem(ownerId, BuiltInRegistries.ITEM.getKey(stack.getItem()));
+            }
         }
-    }
-
-    private static UUID resolveOwnerId(ServerPlayer player) {
-        return player.getUUID();
     }
 }

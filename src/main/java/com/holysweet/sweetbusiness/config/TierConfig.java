@@ -1,6 +1,5 @@
 package com.holysweet.sweetbusiness.config;
 
-import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.List;
@@ -32,7 +31,7 @@ public final class TierConfig {
         GLOBAL_DEFAULT_TYPE = builder
                 .comment("The default processing type: 'manual' or 'industrial'.",
                         "Recipe type overrides take precedence over namespace defaults, then global defaults.")
-                .define("globalDefaultType", "industrial", TierConfig::validateProcessingType);
+                .define("globalDefaultType", "industrial", ConfigValidators::isProcessingType);
 
         NAMESPACE_DEFAULTS = builder
                 .comment("Baseline tech tiers and processing types for entire mods.",
@@ -41,7 +40,7 @@ public final class TierConfig {
                         () -> List.of(
                                 "minecraft:1:industrial"
                         ),
-                        () -> "",
+                        () -> "minecraft:1:industrial",
                         TierConfig::validateNamespaceRule);
 
         RECIPE_TYPE_OVERRIDES = builder
@@ -54,44 +53,24 @@ public final class TierConfig {
                                 "minecraft:stonecutting:1:manual",
                                 "minecraft:crafting:1:manual"
                         ),
-                        () -> "",
+                        () -> "minecraft:crafting:1:manual",
                         TierConfig::validateRecipeTypeRule);
 
         builder.push("bucketFilling");
         BUCKET_FILLING_TIER = builder.comment("Tier of filling a standard bucket; this is not a registered recipe type.")
                 .defineInRange("tier", 1, 1, 5);
         BUCKET_FILLING_TYPE = builder.comment("Processing type: 'manual' or 'industrial'.")
-                .define("type", "manual", TierConfig::validateProcessingType);
+                .define("type", "manual", ConfigValidators::isProcessingType);
         builder.pop();
         builder.pop();
         SPEC = builder.build();
     }
 
-    private static boolean validateProcessingType(Object obj) {
-        return "manual".equals(obj) || "industrial".equals(obj);
-    }
-
     private static boolean validateNamespaceRule(Object obj) {
-        return validateProcessingRule(obj, 1);
+        return ConfigValidators.isProcessingRule(obj, 1);
     }
 
     public static boolean validateRecipeTypeRule(Object obj) {
-        return validateProcessingRule(obj, 2);
-    }
-
-    private static boolean validateProcessingRule(Object obj, int tierIndex) {
-        if (!(obj instanceof String entry)) return false;
-
-        String[] parts = entry.split(":", -1);
-        if (parts.length != tierIndex + 2 || !validateProcessingType(parts[tierIndex + 1])) return false;
-        if (!parts[0].matches("[a-z0-9_.-]+")) return false;
-        if (tierIndex == 2 && (parts[1].isEmpty() || ResourceLocation.tryParse(parts[0] + ":" + parts[1]) == null)) return false;
-
-        try {
-            int tier = Integer.parseInt(parts[tierIndex]);
-            return tier >= 1 && tier <= 5;
-        } catch (NumberFormatException e) {
-            return false;
-        }
+        return ConfigValidators.isProcessingRule(obj, 2);
     }
 }

@@ -1,7 +1,7 @@
 package com.holysweet.sweetbusiness.valuation;
 
 import com.holysweet.sweetbusiness.discovery.recipe.ProcessingRoute;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
+import com.holysweet.sweetbusiness.evaluation.recipe.RecipeTypeEvaluator.RecipeTypeProperties;
 import com.holysweet.sweetbusiness.valuation.fluid.FluidValuator.FluidValue;
 import javax.annotation.Nullable;
 import net.minecraft.world.item.Item;

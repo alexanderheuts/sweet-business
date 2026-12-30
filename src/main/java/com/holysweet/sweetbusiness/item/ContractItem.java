@@ -46,14 +46,17 @@ public final class ContractItem extends Item {
             return InteractionResultHolder.pass(stack);
         }
         if (contract.isComplete()) {
+            boolean redeemed = false;
             if (!level.isClientSide) {
-                boolean redeemed = ContractRedemption.redeem(player, stack);
+                redeemed = ContractRedemption.redeem(player, stack);
                 player.displayClientMessage(Component.translatable(redeemed
                         ? "message.sweetbusiness.contract.redeemed"
                         : "message.sweetbusiness.contract.unsupported_reward"), true);
             }
-            // The reward may now occupy the consumed contract's hand slot.
-            return InteractionResultHolder.sidedSuccess(player.getItemInHand(usedHand), level.isClientSide);
+            // Return EMPTY when consumed so creative mode cannot restore the shrunken stack reference.
+            ItemStack result = redeemed && player.getItemInHand(usedHand).isEmpty()
+                    ? ItemStack.EMPTY : player.getItemInHand(usedHand);
+            return InteractionResultHolder.sidedSuccess(result, level.isClientSide);
         }
         if (!level.isClientSide) {
             var result = InventoryContractDelivery.deliver(contract, player.getInventory(), stack);

@@ -11,21 +11,16 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
-public class LootSimulator {
-
-    private static final LootSimulator INSTANCE = new LootSimulator();
+public final class LootSimulator {
 
     private LootSimulator() {}
-
-    public static LootSimulator getInstance() {
-        return INSTANCE;
-    }
 
     /**
      * Rolls a LootTable N times and returns the average yield per item.
      */
-    public CompletableFuture<Map<Item, Double>> simulate(LootTable table, LootParams params, int iterations,
-                                                          DiscoveryWork work, String source) {
+    public static CompletableFuture<Map<Item, Double>> simulate(LootTable table, LootParams params, int iterations,
+                                                                 DiscoveryWork work, String source) {
+        if (iterations <= 0) throw new IllegalArgumentException("Loot simulation iterations must be positive");
         Map<Item, Integer> totals = new HashMap<>();
         CompletableFuture<Void> rolls = CompletableFuture.completedFuture(null);
         for (int i = 0; i < iterations; i++) {

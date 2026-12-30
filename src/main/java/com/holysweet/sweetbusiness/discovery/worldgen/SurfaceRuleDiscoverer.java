@@ -1,5 +1,7 @@
 package com.holysweet.sweetbusiness.discovery.worldgen;
 
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.DynamicOps;
@@ -32,7 +34,7 @@ public final class SurfaceRuleDiscoverer {
             // Evaluate biome conditions separately so unused biome branches cannot supply terrain anchors.
             for (ResourceLocation biome : biomes) discovery.visit(rule, biome);
         } catch (RuntimeException | LinkageError exception) {
-            discovery.failures.add(exception.getClass().getName() + ": " + exception.getMessage());
+            discovery.failures.add(DiscoveryWork.describeFailure(exception));
         }
         return new DiscoveryResult(discovery.states, discovery.failures);
     }
@@ -72,7 +74,7 @@ public final class SurfaceRuleDiscoverer {
                             visit(rule.getAsJsonObject("then_run"), biome);
                             yield true;
                         }
-                        case UNSUPPORTED -> false;
+                        case UNSUPPORTED -> true;
                     };
                 }
                 case "minecraft:bandlands" -> {
@@ -85,7 +87,7 @@ public final class SurfaceRuleDiscoverer {
                 }
                 default -> {
                     failures.add("Unsupported surface rule: " + rule.get("type").getAsString());
-                    yield false;
+                    yield true;
                 }
             };
         }

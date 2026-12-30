@@ -14,6 +14,7 @@ public final class EntityXpSimulator {
 
     public static CompletableFuture<Double> simulateMedianXp(Mob mob, ServerLevel level, int iterations,
                                                               DiscoveryWork work, String source) {
+        if (iterations <= 0) throw new IllegalArgumentException("XP simulation iterations must be positive");
         double[] samples = new double[iterations];
         CompletableFuture<Void> rolls = CompletableFuture.completedFuture(null);
         for (int i = 0; i < iterations; i++) {

@@ -47,8 +47,9 @@ public final class TreeValuator {
             if (seed == null || !ValueMath.isUsable(seed.value())
                     || seed.techLevel() < 1 || seed.techLevel() > 5) return;
             tree.outputs().forEach((item, type) -> {
+                if (item == plantingItem) return;
                 double value = seed.value() * (settings.value(type) / settings.saplingBaseline());
-                addValue(values, item, plantingItem, value, seed.depth() + (item == plantingItem ? 0 : 1), seed.techLevel());
+                addValue(values, item, plantingItem, value, seed.depth() + 1, seed.techLevel());
             });
         });
         return Map.copyOf(values);

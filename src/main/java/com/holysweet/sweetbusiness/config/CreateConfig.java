@@ -1,7 +1,6 @@
 package com.holysweet.sweetbusiness.config;
 
 import com.holysweet.sweetbusiness.discovery.recipe.ProcessingRoute.Heat;
-import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.EnumMap;
@@ -33,19 +32,19 @@ public final class CreateConfig {
                         "create:item_application:2:manual", "create:crushing:3:industrial",
                         "create:haunting:3:industrial", "create:deploying:3:industrial",
                         "create:mechanical_crafting:3:industrial"),
-                        () -> "", TierConfig::validateRecipeTypeRule);
+                        () -> "create:pressing:2:industrial", TierConfig::validateRecipeTypeRule);
         ROUTE_DEFAULTS = builder.comment("Defaults for additional processing routes, using the same format as type defaults.",
                         "create:deployer, create:fan_smoking and create:fan_blasting are route IDs, not registered recipe types.")
                 .defineList("routeDefaults", () -> List.of("create:deployer:3:industrial",
                         "create:fan_smoking:2:industrial", "create:fan_blasting:2:industrial"),
-                        () -> "", TierConfig::validateRecipeTypeRule);
+                        () -> "create:deployer:3:industrial", TierConfig::validateRecipeTypeRule);
         RECIPE_OVERRIDES = builder.comment("Final overrides, bypassing type defaults and heat minimums. Tiers: 1-5.",
                         "Format: modid:recipe=tier:manual|industrial, or modid:recipe@modid:route=tier:manual|industrial.",
                         "Route-specific rules win over recipe-wide rules. Recipe-wide rules affect Create routes only.",
                         "For example: create:mixing/brass_ingot@create:direct=3:industrial",
                         "Assembly step IDs are <assembly_recipe>/step/<1-based index>; overrides also apply to these IDs.",
                         "An assembly override sets its final tier/type; each executed step still applies its own markup.")
-                .defineList("recipeOverrides", List::of, () -> "", CreateConfig::validateRecipeOverride);
+                .defineList("recipeOverrides", List::of, () -> "create:mixing/brass_ingot=3:industrial", CreateConfig::validateRecipeOverride);
         builder.pop();
         builder.comment("Minimum tiers for declared Create heat requirements. Final recipe overrides bypass these.")
                 .push("heatMinimums");
@@ -65,8 +64,8 @@ public final class CreateConfig {
         String[] target = parts[0].split("@", -1);
         if (target.length > 2) return false;
         for (String id : target) {
-            if (!id.contains(":") || ResourceLocation.tryParse(id) == null) return false;
+            if (!ConfigValidators.isResourceId(id)) return false;
         }
-        return TierConfig.validateRecipeTypeRule("sweetbusiness:override:" + parts[1]);
+        return ConfigValidators.isProcessingRule("sweetbusiness:override:" + parts[1], 2);
     }
 }

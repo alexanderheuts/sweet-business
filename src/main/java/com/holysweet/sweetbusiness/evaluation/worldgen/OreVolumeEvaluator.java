@@ -43,7 +43,16 @@ public final class OreVolumeEvaluator {
         for (PlacementModifier modifier : modifiers) {
             if (modifier instanceof CountPlacement countPlacement) {
                 IntProvider provider = PlacementModifierDiscoverer.countProvider(countPlacement);
-                averagePlacements *= (provider.getMinValue() + provider.getMaxValue()) / 2.0;
+                double min = provider.getMinValue();
+                double max = provider.getMaxValue();
+                if (max <= 0.0) {
+                    return 0.0;
+                }
+                if (min >= 0.0) {
+                    averagePlacements *= (min + max) / 2.0;
+                } else {
+                    averagePlacements *= (max * (max + 1.0) / 2.0) / (max - min + 1.0);
+                }
             } else if (modifier instanceof RarityFilter rarityFilter) {
                 int chance = PlacementModifierDiscoverer.rarityChance(rarityFilter);
                 averagePlacements *= (1.0 / chance);

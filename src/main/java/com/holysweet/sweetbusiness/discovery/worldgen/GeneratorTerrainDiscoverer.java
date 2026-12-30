@@ -67,7 +67,7 @@ public final class GeneratorTerrainDiscoverer {
                 }
             } catch (RuntimeException | LinkageError exception) {
                 Set<String> reasons = new HashSet<>(failures.getOrDefault(dimension, Set.of()));
-                reasons.add(exception.getClass().getName() + ": " + exception.getMessage());
+                reasons.add(DiscoveryWork.describeFailure(exception));
                 failures.put(dimension, reasons);
             }
             return null;

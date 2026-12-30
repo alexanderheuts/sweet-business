@@ -1,6 +1,6 @@
 package com.holysweet.sweetbusiness.valuation;
 
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
+import com.holysweet.sweetbusiness.evaluation.recipe.RecipeTypeEvaluator.RecipeTypeProperties;
 import com.holysweet.sweetbusiness.evaluation.entity.EntityTierEvaluator.EntityTier;
 import com.holysweet.sweetbusiness.valuation.EconomyResult.AnchorEntry;
 
@@ -23,15 +23,6 @@ public final class ValuationEngine {
 
     public static ValuationEngine getInstance() {
         return INSTANCE;
-    }
-
-    public ItemValuation getValuation(Item item) {
-        Economy current = economy;
-        return current == null ? ItemValuation.UNKNOWN : current.baseline().getValuation(item);
-    }
-
-    public Optional<Map<Item, ItemValuation>> getValuations() {
-        return Optional.ofNullable(economy).map(current -> current.baseline().itemValues());
     }
 
     public Optional<Map<Item, AnchorEntry>> getAnchors() {

@@ -20,12 +20,16 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Mod(SweetBusiness.MODID)
 public class SweetBusiness {
 
     public static final String MODID = "sweetbusiness";
+    private static final Logger LOGGER = LoggerFactory.getLogger(SweetBusiness.class);
 
     public SweetBusiness(IEventBus modEventBus, ModContainer modContainer) {
 
@@ -37,6 +41,7 @@ public class SweetBusiness {
         modEventBus.addListener(ModItems::addToCreativeTab);
         modEventBus.addListener(PrintTerminalPayload::register);
         modEventBus.addListener(ModBlockEntities::registerCapabilities);
+        modEventBus.addListener(SweetBusiness::onConfigReloading);
 
         NeoForge.EVENT_BUS.register(new ServerEventHandler());
         NeoForge.EVENT_BUS.register(new LedgerEventHandler());
@@ -50,5 +55,17 @@ public class SweetBusiness {
             modContainer.registerConfig(ModConfig.Type.SERVER, CreateConfig.SPEC, MODID + "/" + MODID + "-create.toml");
         }
 
+    }
+
+    private static void onConfigReloading(ModConfigEvent.Reloading event) {
+        ModConfig config = event.getConfig();
+        if (!MODID.equals(config.getModId())) return;
+        var spec = config.getSpec();
+        boolean affectsEconomy = spec == ValuationConfig.SPEC || spec == TierConfig.SPEC || spec == ServerConfig.SPEC
+                || (ModList.get().isLoaded("create") && spec == CreateConfig.SPEC);
+        if (affectsEconomy) {
+            LOGGER.info("Economy-affecting config '{}' reloaded. Run /reload to rebuild the economy with the updated values.",
+                    config.getFileName());
+        }
     }
 }

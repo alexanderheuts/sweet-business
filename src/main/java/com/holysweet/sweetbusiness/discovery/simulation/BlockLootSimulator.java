@@ -23,7 +23,7 @@ public final class BlockLootSimulator {
                                               ItemStack tool, int iterations,
             DiscoveryWork work, String source) {
         return work.submit(source + " | loot context", () -> context(level, state, tool))
-                .thenCompose(params -> LootSimulator.getInstance().simulate(table, params, iterations, work, source));
+                .thenCompose(params -> LootSimulator.simulate(table, params, iterations, work, source));
     }
 
     private static LootParams context(ServerLevel level, BlockState state, ItemStack tool) {

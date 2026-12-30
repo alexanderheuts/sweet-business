@@ -41,10 +41,22 @@ public interface RecipeAdapter {
 
     record Contents(List<SizedIngredient> items, List<SizedFluidIngredient> fluids,
                     List<ItemResult> itemOutputs, List<FluidStack> fluidOutputs, ProcessingRoute route,
-                    @Nullable Sequence sequence) {
+                    @Nullable Sequence sequence, Set<Item> reusableItems) {
         public Contents(List<SizedIngredient> items, List<SizedFluidIngredient> fluids,
                         List<ItemResult> itemOutputs, List<FluidStack> fluidOutputs, ProcessingRoute route) {
-            this(items, fluids, itemOutputs, fluidOutputs, route, null);
+            this(items, fluids, itemOutputs, fluidOutputs, route, null, Set.of());
+        }
+
+        public Contents(List<SizedIngredient> items, List<SizedFluidIngredient> fluids,
+                        List<ItemResult> itemOutputs, List<FluidStack> fluidOutputs, ProcessingRoute route,
+                        @Nullable Sequence sequence) {
+            this(items, fluids, itemOutputs, fluidOutputs, route, sequence, Set.of());
+        }
+
+        public Contents(List<SizedIngredient> items, List<SizedFluidIngredient> fluids,
+                        List<ItemResult> itemOutputs, List<FluidStack> fluidOutputs, ProcessingRoute route,
+                        Set<Item> reusableItems) {
+            this(items, fluids, itemOutputs, fluidOutputs, route, null, reusableItems);
         }
 
         public Contents {
@@ -52,6 +64,7 @@ public interface RecipeAdapter {
             fluids = List.copyOf(fluids);
             itemOutputs = List.copyOf(itemOutputs);
             fluidOutputs = fluidOutputs.stream().map(FluidStack::copy).toList();
+            reusableItems = Set.copyOf(reusableItems);
         }
     }
 

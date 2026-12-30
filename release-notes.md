@@ -1,0 +1,38 @@
+# Release Notes
+
+## Unreleased
+
+### Fixed
+- **Contract rewards and generation:** Contracts now retry up to 5 times if their delivery value falls more than 10% below the tier's minimum reward. If all 5 attempts still come up short, the best attempt is kept and pays proportionally to what you actually deliver instead of granting the full tier minimum reward for small deliveries.
+- **Creative-mode contract redemption:** Completed contracts can no longer be redeemed repeatedly in Creative mode when held in the offhand or when rewards merge into an existing inventory stack.
+- **Breaking a printing Contract Terminal:** Breaking a terminal mid-print now restores the pending offer back to your daily offer board (when broken on the same Minecraft day and the slot is still empty), in addition to refunding the paper.
+- **Terminal & Shipping Crate inventory UX:** Shift-clicking paper or contracts while the machine slot is full now falls back to moving items between your main inventory and hotbar. Locked-tier and empty-slot tooltips on the Contract Terminal no longer appear while you are carrying an item on the cursor.
+- **Contract value safety:** Added protection against overflowing delivery line values when reading saved contract data.
+- **Config validation:** Tightened validation in `sweetbusiness-valuation.toml` and `sweetbusiness-create.toml` so malformed IDs, zero/negative/non-finite prices, extra tokens, and tiers outside 1–5 are rejected instead of breaking the economy build. Added valid default entries when adding new list rows in the config screen.
+- **Modded worldgen & recipe resilience:**
+  - Unsupported modded surface rules/conditions no longer stop the rest of a dimension's surface rules from being read.
+  - Recipes with empty optional tags are no longer mistakenly rejected as transitional-item failures when Create is installed.
+  - Broken modded block loot tables, broken crafting recipes during crop scanning, and empty-ingredient cooking recipes with Create no longer abort the entire economy build.
+  - Negative placement counts on modded ore features are now clamped at zero instead of producing negative yields.
+  - Structure discovery now ignores non-jigsaw block entities that happen to store a `"pool"` NBT tag, matches biomes consistently by ID, guards against unexpected JSON value types in block state providers, and handles additional vanilla structure processors, position predicates, and feature pool elements.
+- **Create item application recipes:** Non-consumed held items (`shouldKeepHeldItem()`) are now treated as reusable rather than consumed in direct and deployer routes.
+- **Economy valuation accuracy:**
+  - Block and mob anchor selection is now deterministic, lets cheaper or lower-tier block anchors win in baseline pricing, and keeps the cheapest diagnostic cost for config overrides instead of overwriting it.
+  - Recipes with an invalid shallow ingredient alternative (where a container remainder costs more than the ingredient itself) no longer block deeper valid alternatives in baseline pricing.
+  - Fixed cases where `bulkFarmable` flags could be forced on or lost across tiers.
+  - Guarded block drop math against invalid (`NaN`/`Infinity`) yields, fixed tie-breaking order consistency, and used the frozen layer value when recording baseline crop/tree harvest steps.
+- **Diagnostics & commands:**
+  - `/sb value <item>` now still shows tier 1–5 manufacturing costs even when an item has no baseline value.
+  - Invalid `sweetbusiness-contracts.toml` settings now report the configuration error in `/sb contract` instead of claiming no eligible items exist.
+  - Economy build failure logs now include the full stack trace.
+  - Heat labels in command traces and route listings now use consistent lowercase formatting.
+  - Removed an unused translation entry from `en_us.json`.
+
+### Improved
+- **Non-blocking baremetal export:** `/sb export unresolved-baremetal` now runs in the background off the server thread and posts the export result when finished.
+- **Config reload reminder:** Editing and reloading economy-affecting config files now logs an info reminder to run `/reload` so the economy rebuilds with the new settings.
+- **Consistent command messaging:** `/sb` commands now share the same economy-building / economy-unavailable messages.
+- **Internal cleanup & team readiness:**
+  - Centralized ledger owner lookup into a single resolver to prepare for future multiplayer team ledgers.
+  - Separated recipe-type discovery from tier rule evaluation so discovery stays free of config reading.
+  - Split the valuation calculator and economy builder into smaller, focused helpers with unified config validation and shared menu/screen/export helpers.

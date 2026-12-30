@@ -43,22 +43,16 @@ public final class ValuationReport implements ExportReport {
                     var result = manufacturing.atTier(tier);
                     ItemValuation cost = result.getValuation(item);
                     var source = result.sourceSteps().get(item);
-                    row.addAll(List.of(cost.isKnown() ? cost.value() : "", cost.isKnown() ? cost.calculatedCost() : "",
-                            cost.isKnown() ? cost.depth() : "", cost.isKnown() ? cost.techLevel() : "",
-                            source == null ? "" : source.source(), source == null ? "" : source.detail()));
-                    row.addAll(ProcessingDetails.cells(source));
+                    row.addAll(ProcessingDetails.manufacturingCells(cost,
+                            source == null ? null : source.source(),
+                            source == null ? null : source.detail(), source));
                 }
                 rows.add(row);
             });
             List<String> columns = new ArrayList<>(List.of("item_id", "baseline_value", "baseline_calculated_cost", "baseline_depth",
                     "tier", "bulk_farmable", "config_override", "source", "source_detail"));
             columns.addAll(ProcessingDetails.columns("baseline_"));
-            for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
-                String prefix = "manufacturing_t" + tier + "_";
-                columns.addAll(List.of(prefix + "cost", prefix + "calculated_cost", prefix + "depth",
-                        prefix + "route_tier", prefix + "source", prefix + "source_detail"));
-                columns.addAll(ProcessingDetails.columns(prefix));
-            }
+            columns.addAll(ProcessingDetails.manufacturingColumns("cost", "calculated_cost"));
             return new ExportData(columns, rows);
         });
     }

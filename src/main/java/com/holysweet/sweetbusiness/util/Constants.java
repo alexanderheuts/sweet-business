@@ -9,6 +9,7 @@ public final class Constants {
     public static final int MOB_XP_SIMULATION_ITERATIONS = 50;
     public static final int MOB_LOOT_SIMULATION_ITERATIONS = 100;
     public static final int CROP_LOOT_SIMULATION_ITERATIONS = 100;
+    public static final int BLOCK_LOOT_SIMULATION_ITERATIONS = 100;
     public static final int GRASS_LOOT_SIMULATION_ITERATIONS = 100;
     public static final int TREE_LOOT_SIMULATION_ITERATIONS = 100;
     public static final double DEFAULT_CROP_BASELINE = 0.01;
@@ -23,6 +24,8 @@ public final class Constants {
     public static final double CONTRACT_MIN_LINE_WEIGHT = 0.1;
     public static final double CONTRACT_MAX_LINE_WEIGHT = 0.9;
     public static final double DEFAULT_CONTRACT_EXTRA_LINE_CHANCE = 15.0;
+    public static final int CONTRACT_MAX_GENERATION_ATTEMPTS = 5;
+    public static final double CONTRACT_MIN_REWARD_MARGIN = 0.90;
     public static final int CONTRACT_OFFERS_PER_TIER = 3;
     public static final int DAILY_CONTRACT_OFFER_COUNT =
             (MAX_CONTRACT_TIER - MIN_CONTRACT_TIER + 1) * CONTRACT_OFFERS_PER_TIER;

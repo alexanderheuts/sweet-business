@@ -1,7 +1,7 @@
 package com.holysweet.sweetbusiness.command;
 
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.TierSource;
+import com.holysweet.sweetbusiness.evaluation.recipe.RecipeTypeEvaluator.RecipeTypeProperties;
+import com.holysweet.sweetbusiness.evaluation.recipe.RecipeTypeEvaluator.TierSource;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -67,6 +67,7 @@ public class RecipeTypesCommand {
 
     private static int showRecipeTypes(CommandContext<CommandSourceStack> context,
                                       Predicate<Map.Entry<ResourceLocation, RecipeTypeProperties>> filter) {
+        if (CommandSupport.requireEconomy(context.getSource()).isEmpty()) return 0;
         var matches = getRecipeTypes(context.getSource()).entrySet().stream().filter(filter).toList();
         if (matches.isEmpty()) {
             context.getSource().sendFailure(Component.literal("No matching recipe types found in the economy's processing rules."));

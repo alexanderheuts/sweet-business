@@ -35,6 +35,13 @@ public final class TreeEvaluator {
     public static Map<Item, TreeEvaluation> evaluateTrees(DiscoveryResult discovery, Set<Block> naturalBlocks,
                                                           Set<ResourceLocation> naturalFeatures, Set<Item> craftableItems) {
         reportFailures(discovery);
+        Map<Item, TreeEvaluation> trees = evaluate(discovery, naturalBlocks, naturalFeatures, craftableItems);
+        LOGGER.info("Evaluated trees: {}", trees.size());
+        return trees;
+    }
+
+    public static Map<Item, TreeEvaluation> evaluate(DiscoveryResult discovery, Set<Block> naturalBlocks,
+                                                     Set<ResourceLocation> naturalFeatures, Set<Item> craftableItems) {
         Map<Item, TreeEvaluation> trees = new HashMap<>();
         discovery.plantingItems().forEach((plantingItem, planting) -> {
             boolean natural = planting.variants().stream().anyMatch(variant ->
@@ -66,7 +73,6 @@ public final class TreeEvaluator {
             trees.put(plantingItem, new TreeEvaluation(outputs, natural,
                     natural ? Constants.BASE_TECH_LEVEL : Constants.UNKNOWN_TECH_LEVEL));
         });
-        LOGGER.info("Evaluated trees: {}", trees.size());
         return Map.copyOf(trees);
     }
 

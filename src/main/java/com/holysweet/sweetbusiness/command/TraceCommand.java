@@ -1,7 +1,6 @@
 package com.holysweet.sweetbusiness.command;
 
 import com.holysweet.sweetbusiness.valuation.EconomyResult;
-import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import com.holysweet.sweetbusiness.util.Constants;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -11,7 +10,6 @@ import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.item.ItemArgument;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 
 
@@ -31,19 +29,12 @@ public class TraceCommand {
     }
 
     private static int execute(CommandContext<CommandSourceStack> context, boolean manufacturing, int tier) {
-        var snapshot = ValuationEngine.getInstance().getEconomy();
-        if (snapshot.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Economy data is unavailable."));
-            return 0;
-        }
+        var snapshot = CommandSupport.requireEconomy(context.getSource());
+        if (snapshot.isEmpty()) return 0;
         Item item = ItemArgument.getItem(context, "item").getItem();
         EconomyResult result = manufacturing ? snapshot.get().manufacturing().atTier(tier) : snapshot.get().baseline();
-        send(context, manufacturing ? "Manufacturing cost trace | Tier ceiling: " + tier : "Shortest-path baseline trace");
+        CommandSupport.send(context.getSource(), manufacturing ? "Manufacturing cost trace | Tier ceiling: " + tier : "Shortest-path baseline trace");
         ProductionTrace.item(context.getSource(), result, item);
         return Command.SINGLE_SUCCESS;
-    }
-
-    private static void send(CommandContext<CommandSourceStack> context, String message) {
-        context.getSource().sendSuccess(() -> Component.literal(message), false);
     }
 }

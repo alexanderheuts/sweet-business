@@ -37,6 +37,23 @@ public final class ContractOfferManager {
         return contract;
     }
 
+    /** Restores an interrupted print offer if it is still the same day and the slot is empty. */
+    public static void restoreOffer(MinecraftServer server, UUID ledgerId, long expectedDay,
+                                    int tier, int slot, Contract contract) {
+        requireServerThread(server);
+        if (expectedDay != currentDay(server) || !ContractRules.isValidTier(tier)
+                || slot < 0 || slot >= Constants.CONTRACT_OFFERS_PER_TIER
+                || contract.tier() != tier) return;
+        var data = ContractOffersSavedData.get(server);
+        var daily = data.find(ledgerId);
+        if (daily.isEmpty() || daily.get().day() != expectedDay) return;
+        if (daily.get().getOffer(tier, slot).isPresent()) return;
+        boolean duplicateId = daily.get().availableOffers().values().stream()
+                .anyMatch(existing -> existing.id().equals(contract.id()));
+        if (duplicateId) return;
+        data.put(ledgerId, daily.get().withOffer(tier, slot, contract));
+    }
+
     /** Reads an existing offer without generating or refreshing the day's selection. */
     public static Optional<Contract> findOffer(MinecraftServer server, UUID ledgerId, long expectedDay,
                                                int tier, int slot, UUID expectedContractId) {

@@ -8,6 +8,7 @@ import com.holysweet.sweetbusiness.contract.generator.DailyContractOfferGenerato
 import com.holysweet.sweetbusiness.contract.generator.DeliveryGenerator.Candidate;
 import com.holysweet.sweetbusiness.contract.offer.DailyContractOffers;
 import com.holysweet.sweetbusiness.progression.CraftableSetManager;
+import com.holysweet.sweetbusiness.progression.LedgerOwnerResolver;
 import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -32,24 +33,26 @@ public final class ContractGenerationService {
 
     public static Optional<Contract> generate(ServerPlayer player, int tier) {
         ContractRules.validateTier(tier);
-        return captureInputs(player.server, player.getUUID()).flatMap(inputs ->
+        return captureInputs(player.server, LedgerOwnerResolver.resolve(player), false).flatMap(inputs ->
                 ContractGenerator.generate(UUID.randomUUID(), tier, inputs.items(), inputs.settings(),
                         inputs.rewardItem(), inputs.rewardUnitValue(), ThreadLocalRandom.current().nextLong()));
     }
 
     public static Optional<DailyContractOffers> generateOffers(MinecraftServer server, UUID ledgerId, long day) {
-        return captureInputs(server, ledgerId).map(inputs -> DailyContractOfferGenerator.generate(day,
+        return captureInputs(server, ledgerId, true).map(inputs -> DailyContractOfferGenerator.generate(day,
                 inputs.items(), inputs.settings(), inputs.rewardItem(), inputs.rewardUnitValue(),
                 ThreadLocalRandom.current().nextLong()));
     }
 
-    private static Optional<GenerationInputs> captureInputs(MinecraftServer server, UUID ledgerId) {
+    private static Optional<GenerationInputs> captureInputs(MinecraftServer server, UUID ledgerId,
+                                                            boolean catchInvalidSettings) {
         var economy = ValuationEngine.getInstance().getEconomy();
         if (economy.isEmpty()) return Optional.empty();
         ContractGenerationSettings settings;
         try {
             settings = ContractConfig.capture();
         } catch (IllegalArgumentException exception) {
+            if (!catchInvalidSettings) throw exception;
             LOGGER.error("Cannot generate contracts: invalid sweetbusiness-contracts.toml settings: {}", exception.getMessage());
             return Optional.empty();
         }
@@ -62,7 +65,7 @@ public final class ContractGenerationService {
         for (ResourceLocation itemId : itemIds) {
             if (blacklist.contains(itemId) || itemId.equals(rewardItem)) continue;
             BuiltInRegistries.ITEM.getOptional(itemId).ifPresent(item -> items.put(itemId,
-                    new Candidate(economy.get().baseline().getValuation(item), item.getDefaultInstance().getMaxStackSize() > 1)));
+                    new Candidate(economy.get().baseline().getValuation(item), item.getDefaultMaxStackSize() > 1)));
         }
         return Optional.of(new GenerationInputs(Map.copyOf(items), settings, rewardItem, currency.value()));
     }

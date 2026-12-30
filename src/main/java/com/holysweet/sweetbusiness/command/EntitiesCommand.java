@@ -67,6 +67,7 @@ public class EntitiesCommand {
     }
 
     private static int showUnknownEntities(CommandContext<CommandSourceStack> context) {
+        if (CommandSupport.requireEconomy(context.getSource()).isEmpty()) return 0;
         var unknown = getUnknownEntities();
         var source = context.getSource();
         source.sendSuccess(() -> Component.literal("Unidentified entities: " + unknown.size()), false);
@@ -80,6 +81,7 @@ public class EntitiesCommand {
 
     private static int showEntities(CommandContext<CommandSourceStack> context,
                                     Predicate<Map.Entry<ResourceLocation, EntityTier>> filter) {
+        if (CommandSupport.requireEconomy(context.getSource()).isEmpty()) return 0;
         var matches = getEntityTiers().entrySet().stream().filter(filter).toList();
         var source = context.getSource();
         if (matches.isEmpty()) {

@@ -29,12 +29,7 @@ public final class FluidReport implements ExportReport {
                     "depth", "tier", "config_override", "source", "source_detail", "naturally_available",
                     "supports_source_renewal", "bucket_item", "discovery_failures"));
             columns.addAll(ProcessingDetails.columns("baseline_"));
-            for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
-                String prefix = "manufacturing_t" + tier + "_";
-                columns.addAll(List.of(prefix + "value_per_bucket", prefix + "calculated_value_per_bucket",
-                        prefix + "depth", prefix + "route_tier", prefix + "source", prefix + "source_detail"));
-                columns.addAll(ProcessingDetails.columns(prefix));
-            }
+            columns.addAll(ProcessingDetails.manufacturingColumns("value_per_bucket", "calculated_value_per_bucket"));
             List<List<?>> rows = new ArrayList<>();
             var discovery = economy.inputs().fluids().discovery();
             discovery.fluids().entrySet().stream()
@@ -57,12 +52,11 @@ public final class FluidReport implements ExportReport {
                         row.addAll(ProcessingDetails.cells(anchor == null ? null : anchor.step()));
                         for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
                             var value = economy.manufacturing().atTier(tier).fluidValues().get(fluid);
-                            row.addAll(List.of(value == null ? "" : value.valuation().value(),
-                                    value == null ? "" : value.valuation().calculatedCost(),
-                                    value == null ? "" : value.valuation().depth(),
-                                    value == null ? "" : value.valuation().techLevel(),
-                                    value == null ? "" : value.source().type(), value == null ? "" : value.source().detail()));
-                            row.addAll(ProcessingDetails.cells(value == null ? null : value.step()));
+                            row.addAll(ProcessingDetails.manufacturingCells(
+                                    value == null ? null : value.valuation(),
+                                    value == null ? null : value.source().type(),
+                                    value == null ? null : value.source().detail(),
+                                    value == null ? null : value.step()));
                         }
                         rows.add(row);
                     });

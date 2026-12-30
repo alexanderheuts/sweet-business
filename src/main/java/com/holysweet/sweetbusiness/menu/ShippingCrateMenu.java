@@ -39,12 +39,7 @@ public final class ShippingCrateMenu extends AbstractContainerMenu {
                 if (crate != null) crate.setChanged();
             }
         });
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 9; column++) {
-                addSlot(new Slot(inventory, column + row * 9 + 9, 8 + column * 18, 84 + row * 18));
-            }
-        }
-        for (int column = 0; column < 9; column++) addSlot(new Slot(inventory, column, 8 + column * 18, 142));
+        MenuSlots.addPlayerInventory(inventory, 8, 84, 142, this::addSlot);
     }
 
     @Override
@@ -59,11 +54,19 @@ public final class ShippingCrateMenu extends AbstractContainerMenu {
         if (!slot.hasItem()) return ItemStack.EMPTY;
         ItemStack stack = slot.getItem();
         ItemStack original = stack.copy();
-        boolean moved;
-        if (index == ShippingCrateInventory.CONTRACT_SLOT) moved = moveItemStackTo(stack, PLAYER_START, PLAYER_END, true);
-        else if (ContractItem.getContract(stack).isPresent()) moved = moveItemStackTo(stack, 0, PLAYER_START, false);
-        else if (index < HOTBAR_START) moved = moveItemStackTo(stack, HOTBAR_START, PLAYER_END, false);
-        else moved = moveItemStackTo(stack, PLAYER_START, HOTBAR_START, false);
+        boolean moved = false;
+        if (index == ShippingCrateInventory.CONTRACT_SLOT) {
+            moved = moveItemStackTo(stack, PLAYER_START, PLAYER_END, true);
+        } else {
+            if (ContractItem.getContract(stack).isPresent()) {
+                moved = moveItemStackTo(stack, 0, PLAYER_START, false);
+            }
+            if (!moved && !stack.isEmpty()) {
+                moved = index < HOTBAR_START
+                        ? moveItemStackTo(stack, HOTBAR_START, PLAYER_END, false)
+                        : moveItemStackTo(stack, PLAYER_START, HOTBAR_START, false);
+            }
+        }
         if (!moved) return ItemStack.EMPTY;
         if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
         else slot.setChanged();

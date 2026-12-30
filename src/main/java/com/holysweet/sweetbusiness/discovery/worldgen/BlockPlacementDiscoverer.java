@@ -53,6 +53,20 @@ public final class BlockPlacementDiscoverer {
         }
     }
 
+    record FeatureBlocksResult(Set<Block> blocks, Set<String> failures) {
+        FeatureBlocksResult {
+            blocks = Set.copyOf(blocks);
+            failures = Set.copyOf(failures);
+        }
+    }
+
+    static FeatureBlocksResult discoverFeatureBlocks(RegistryAccess registries, PlacedFeature feature) {
+        Map<Block, Set<PlacementSource>> sources = new HashMap<>();
+        FeatureDiscovery discovery = new FeatureDiscovery(registries, feature, Set.of(), sources, true);
+        discovery.discover(feature);
+        return new FeatureBlocksResult(sources.keySet(), discovery.failures);
+    }
+
     public static CompletableFuture<DiscoveryResult> discoverBlocks(RegistryAccess registries,
             WorldGenDiscoverer.DiscoveryResult worldgen, DiscoveryWork work) {
         Map<Block, Set<PlacementSource>> sources = new HashMap<>();
@@ -61,7 +75,7 @@ public final class BlockPlacementDiscoverer {
         return work.forEach(worldgen.featureBiomes().entrySet(), entry -> work.submit("placed_feature",
                 String.valueOf(registries.registryOrThrow(Registries.PLACED_FEATURE).getKey(entry.getKey())), () -> {
             var root = entry.getKey();
-            FeatureDiscovery discovery = new FeatureDiscovery(registries, root, Set.copyOf(entry.getValue()), sources);
+            FeatureDiscovery discovery = new FeatureDiscovery(registries, root, Set.copyOf(entry.getValue()), sources, false);
             discovery.discover(root);
             if (!discovery.failures.isEmpty()) failures.put(root, discovery.failures);
             return null;
@@ -73,15 +87,17 @@ public final class BlockPlacementDiscoverer {
         private final PlacedFeature root;
         private final Set<ResourceLocation> biomes;
         private final Map<Block, Set<PlacementSource>> sources;
+        private final boolean allowInlineRoot;
         private final Set<PlacedFeature> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         private final Set<String> failures = new HashSet<>();
 
         private FeatureDiscovery(RegistryAccess registries, PlacedFeature root, Set<ResourceLocation> biomes,
-                                 Map<Block, Set<PlacementSource>> sources) {
+                                 Map<Block, Set<PlacementSource>> sources, boolean allowInlineRoot) {
             this.registries = registries;
             this.root = root;
             this.biomes = biomes;
             this.sources = sources;
+            this.allowInlineRoot = allowInlineRoot;
         }
 
         private void discover(PlacedFeature placed) {
@@ -91,7 +107,7 @@ public final class BlockPlacementDiscoverer {
                 if (!PlacementModifierDiscoverer.canPlace(placed)) return;
                 discoverConfiguration(placed.feature().value());
             } catch (RuntimeException | LinkageError exception) {
-                failures.add(exception.getClass().getName() + ": " + exception.getMessage());
+                failures.add(DiscoveryWork.describeFailure(exception));
             }
         }
 
@@ -148,7 +164,10 @@ public final class BlockPlacementDiscoverer {
         private void addSource(Block block, ConfiguredFeature<?, ?> configured) {
             // Inline child features may lack an ID; the registered root still identifies their source.
             ResourceLocation placedId = registries.registryOrThrow(Registries.PLACED_FEATURE).getKey(root);
-            if (placedId == null) throw new IllegalStateException("Unregistered root placed feature");
+            if (placedId == null) {
+                if (!allowInlineRoot) throw new IllegalStateException("Unregistered root placed feature");
+                placedId = ResourceLocation.withDefaultNamespace("inline");
+            }
             ResourceLocation configuredId = registries.registryOrThrow(Registries.CONFIGURED_FEATURE).getKey(configured);
             PlacementSource source = new PlacementSource(placedId, Optional.ofNullable(configuredId), biomes);
             sources.computeIfAbsent(block, key -> new HashSet<>()).add(source);

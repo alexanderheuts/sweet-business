@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
@@ -69,12 +70,15 @@ public final class StructureBlockDiscoverer {
         }
         var structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
         return work.forEach(levels, level -> work.submit("dimension", level.dimension().location() + " | structure sets", () -> {
-            var biomes = level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes();
+            Set<ResourceLocation> biomes = new HashSet<>();
+            level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes().forEach(biome ->
+                    biome.unwrapKey().ifPresent(key -> biomes.add(key.location())));
             for (var set : level.getChunkSource().getGeneratorState().possibleStructureSets()) {
                 for (var entry : set.value().structures()) {
                     if (entry.weight() <= 0) continue;
                     Structure structure = entry.structure().value();
-                    if (structure.biomes().stream().noneMatch(biomes::contains)) continue;
+                    if (structure.biomes().stream().noneMatch(biome ->
+                            biome.unwrapKey().map(key -> biomes.contains(key.location())).orElse(false))) continue;
                     ResourceLocation id = structures.getKey(structure);
                     if (id != null) available.putIfAbsent(id, structure);
                 }
@@ -194,6 +198,18 @@ public final class StructureBlockDiscoverer {
                         discoverTemplate(element, poolId, depth);
                 case "minecraft:list_pool_element" -> element.getAsJsonArray("elements")
                         .forEach(child -> discoverElement(child.getAsJsonObject(), poolId, depth));
+                case "minecraft:feature_pool_element" -> {
+                    PlacedFeature feature = PlacedFeature.CODEC.parse(ops, element.get("feature")).getOrThrow().value();
+                    var discovered = BlockPlacementDiscoverer.discoverFeatureBlocks(server.registryAccess(), feature);
+                    failures.addAll(discovered.failures());
+                    StructureSource source = new StructureSource(structureId, Optional.ofNullable(poolId),
+                            ResourceLocation.withDefaultNamespace("feature_pool_element"), Optional.empty());
+                    discovered.blocks().forEach(block -> {
+                        if (!block.defaultBlockState().isAir() && block != Blocks.JIGSAW && block != Blocks.STRUCTURE_BLOCK) {
+                            sources.computeIfAbsent(block, key -> new HashSet<>()).add(source);
+                        }
+                    });
+                }
                 case "minecraft:empty_pool_element" -> { }
                 default -> failures.add("Unsupported structure pool element: " + type);
             }
@@ -226,7 +242,7 @@ public final class StructureBlockDiscoverer {
         }
 
         private void fail(String source, Throwable exception) {
-            failures.add(source + ": " + exception.getClass().getName() + ": " + exception.getMessage());
+            failures.add(source + ": " + DiscoveryWork.describeFailure(exception));
         }
     }
 
@@ -242,25 +258,30 @@ public final class StructureBlockDiscoverer {
         CompoundTag data = template.save(new CompoundTag());
         ListTag blocks = data.getList("blocks", Tag.TAG_COMPOUND);
         Set<BlockState> states = new HashSet<>();
+        Set<ResourceLocation> childPools = new HashSet<>();
         if (data.contains("palettes", Tag.TAG_LIST)) {
             ListTag palettes = data.getList("palettes", Tag.TAG_LIST);
-            for (int i = 0; i < palettes.size(); i++) collectStates(palettes.getList(i), blocks, states);
+            for (int i = 0; i < palettes.size(); i++) collectStates(palettes.getList(i), blocks, states, childPools);
         } else {
-            collectStates(data.getList("palette", Tag.TAG_COMPOUND), blocks, states);
-        }
-        Set<ResourceLocation> childPools = new HashSet<>();
-        for (int i = 0; i < blocks.size(); i++) {
-            CompoundTag nbt = blocks.getCompound(i).getCompound("nbt");
-            if (nbt.contains("pool", Tag.TAG_STRING)) childPools.add(ResourceLocation.parse(nbt.getString("pool")));
+            collectStates(data.getList("palette", Tag.TAG_COMPOUND), blocks, states, childPools);
         }
         return new TemplateData(Set.copyOf(states), Set.copyOf(childPools));
     }
 
-    private static void collectStates(ListTag palette, ListTag blocks, Set<BlockState> states) {
+    private static void collectStates(ListTag palette, ListTag blocks, Set<BlockState> states,
+                                      Set<ResourceLocation> childPools) {
         for (int i = 0; i < blocks.size(); i++) {
-            int index = blocks.getCompound(i).getInt("state");
+            CompoundTag entry = blocks.getCompound(i);
+            int index = entry.getInt("state");
             if (index < 0 || index >= palette.size()) throw new IllegalStateException("Invalid template palette index: " + index);
-            states.add(NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), palette.getCompound(index)));
+            BlockState state = NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), palette.getCompound(index));
+            states.add(state);
+            if (state.is(Blocks.JIGSAW)) {
+                CompoundTag nbt = entry.getCompound("nbt");
+                if (nbt.contains("pool", Tag.TAG_STRING)) {
+                    childPools.add(ResourceLocation.parse(nbt.getString("pool")));
+                }
+            }
         }
     }
 }

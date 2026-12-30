@@ -4,6 +4,7 @@ import com.holysweet.sweetbusiness.block.TerminalBlock;
 import com.holysweet.sweetbusiness.contract.ContractRules;
 import com.holysweet.sweetbusiness.contract.offer.ContractOfferManager;
 import com.holysweet.sweetbusiness.item.ContractItem;
+import com.holysweet.sweetbusiness.progression.LedgerOwnerResolver;
 import com.holysweet.sweetbusiness.util.Constants;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -34,7 +35,7 @@ public final class TerminalPrinter {
         if (!inventory.getStackInSlot(TerminalInventory.OUTPUT_SLOT).isEmpty()) return Result.OUTPUT_OCCUPIED;
         if (!inventory.getStackInSlot(TerminalInventory.PAPER_SLOT).is(Items.PAPER)) return Result.MISSING_PAPER;
 
-        UUID ledgerId = player.getUUID();
+        UUID ledgerId = LedgerOwnerResolver.resolve(player);
         var offer = ContractOfferManager.findOffer(player.server, ledgerId, expectedDay, offerTier, slot, expectedContractId);
         if (offer.isEmpty()) return Result.STALE_OFFER;
 
@@ -43,7 +44,7 @@ public final class TerminalPrinter {
         if (ContractOfferManager.accept(player.server, ledgerId, expectedDay, offerTier, slot, expectedContractId).isEmpty()) {
             return Result.STALE_OFFER;
         }
-        terminal.startPrinting(printed);
+        terminal.startPrinting(printed, new TerminalBlockEntity.PendingOffer(ledgerId, expectedDay, offerTier, slot));
         return Result.STARTED;
     }
 }

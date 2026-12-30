@@ -33,10 +33,11 @@ public final class BlockStateProviderDiscoverer {
             element.getAsJsonArray().forEach(child -> collectStates(ops, child, states));
         } else if (element.isJsonObject()) {
             var object = element.getAsJsonObject();
-            if (object.has("weight") && object.get("weight").getAsInt() <= 0) return;
+            if (object.has("weight") && object.get("weight").isJsonPrimitive()
+                    && object.get("weight").getAsInt() <= 0) return;
             if (object.has("Name")) {
                 states.add(BlockState.CODEC.parse(ops, object).getOrThrow());
-            } else if (object.has("type")
+            } else if (object.has("type") && object.get("type").isJsonPrimitive()
                     && object.get("type").getAsString().equals("minecraft:randomized_int_state_provider")) {
                 var values = IntProvider.CODEC.parse(ops, object.get("values")).getOrThrow();
                 String propertyName = object.get("property").getAsString();

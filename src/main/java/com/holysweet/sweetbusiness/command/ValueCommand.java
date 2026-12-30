@@ -1,6 +1,5 @@
 package com.holysweet.sweetbusiness.command;
 
-import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import com.holysweet.sweetbusiness.valuation.ItemValuation;
 import com.holysweet.sweetbusiness.valuation.EconomyResult;
 import com.holysweet.sweetbusiness.util.Constants;
@@ -39,21 +38,14 @@ public class ValueCommand {
         Item item = itemInput.getItem();
         String itemName = BuiltInRegistries.ITEM.getKey(item).toString();
 
-        var snapshot = ValuationEngine.getInstance().getEconomy();
-        if (snapshot.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Economy data is unavailable."));
-            return 0;
-        }
+        var snapshot = CommandSupport.requireEconomy(context.getSource());
+        if (snapshot.isEmpty()) return 0;
         ItemValuation valuation = snapshot.get().baseline().getValuation(item);
 
-        if (valuation == ItemValuation.UNKNOWN) {
-            context.getSource().sendFailure(Component.literal("§cNo valuation data found for: " + itemName));
-            return 0;
-        }
-
-        // Determine the item's origin based on depth and override flags
-        String output = evaluateAndBuildValue(valuation, itemName);
-        context.getSource().sendSuccess(() -> Component.literal(output), false);
+        String output = valuation == ItemValuation.UNKNOWN
+                ? "§fBaseline value of §e" + itemName + "§f: §cUNKNOWN"
+                : evaluateAndBuildValue(valuation, itemName);
+        CommandSupport.send(context.getSource(), output);
         for (int tier = Constants.MIN_CONTRACT_TIER; tier <= Constants.MAX_CONTRACT_TIER; tier++) {
             printManufacturing(context.getSource(), snapshot.get().manufacturing().atTier(tier), item, tier);
         }
@@ -62,11 +54,8 @@ public class ValueCommand {
     }
 
     private static int executeManufacturing(CommandContext<CommandSourceStack> context) {
-        var snapshot = ValuationEngine.getInstance().getEconomy();
-        if (snapshot.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Economy data is unavailable."));
-            return 0;
-        }
+        var snapshot = CommandSupport.requireEconomy(context.getSource());
+        if (snapshot.isEmpty()) return 0;
         Item item = ItemArgument.getItem(context, "item").getItem();
         int tier = IntegerArgumentType.getInteger(context, "tier");
         printManufacturing(context.getSource(), snapshot.get().manufacturing().atTier(tier), item, tier);

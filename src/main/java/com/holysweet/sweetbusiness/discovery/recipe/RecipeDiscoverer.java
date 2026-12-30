@@ -48,7 +48,7 @@ public final class RecipeDiscoverer {
                 captureRecipes(holder, registries, adapters, recipes, failures);
             } catch (RuntimeException | LinkageError exception) {
                 // Never fall back to item-only capture after a fluid adapter fails.
-                failures.put(holder.id(), exception.getClass().getName() + ": " + exception.getMessage());
+                failures.put(holder.id(), DiscoveryWork.describeFailure(exception));
             }
             return null;
         })).thenCompose(ignored -> {
@@ -81,6 +81,7 @@ public final class RecipeDiscoverer {
 
     private static List<IngredientInput> excludeIngredients(List<IngredientInput> ingredients, Set<Item> excluded) {
         return ingredients.stream().map(ingredient -> {
+            if (ingredient.alternatives().isEmpty()) return ingredient;
             var alternatives = ingredient.alternatives().stream().filter(option -> !excluded.contains(option.item())).toList();
             if (alternatives.isEmpty()) throw new IllegalArgumentException("Ingredient has no non-transitional alternatives");
             return new IngredientInput(alternatives, ingredient.amount());
@@ -110,7 +111,7 @@ public final class RecipeDiscoverer {
             try {
                 List<RecipeOutput> outputs = captureOutputs(contents);
                 if (outputs.isEmpty()) continue;
-                var starter = captureItems(contents.items());
+                var starter = captureItems(contents.items(), contents.reusableItems());
                 var items = new ArrayList<>(starter);
                 var fluids = new ArrayList<>(captureFluids(contents.fluids()));
                 RecipeInput.Assembly assembly = null;
@@ -128,8 +129,8 @@ public final class RecipeDiscoverer {
                 recipes.add(new RecipeInput(holder.id(), holder.value().getType(), outputs,
                         items, fluids, contents.route(), assembly));
             } catch (RuntimeException | LinkageError exception) {
-                failures.merge(holder.id(), contents.route().id() + ": " + exception.getClass().getName()
-                        + ": " + exception.getMessage(), (first, next) -> first + "; " + next);
+                failures.merge(holder.id(), contents.route().id() + ": " + DiscoveryWork.describeFailure(exception),
+                        (first, next) -> first + "; " + next);
             }
         }
     }
@@ -150,10 +151,6 @@ public final class RecipeDiscoverer {
             outputs.add(new FluidOutput(stack.getFluid(), stack.getAmount()));
         }
         return outputs;
-    }
-
-    private static List<IngredientInput> captureItems(List<SizedIngredient> ingredients) {
-        return captureItems(ingredients, Set.of());
     }
 
     private static List<IngredientInput> captureItems(List<SizedIngredient> ingredients, Set<Item> reusableItems) {

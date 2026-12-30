@@ -1,8 +1,6 @@
 package com.holysweet.sweetbusiness.config;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
-import net.minecraft.resources.ResourceLocation;
-
 import java.util.List;
 
 public final class ServerConfig {
@@ -30,7 +28,7 @@ public final class ServerConfig {
                                 "sweetbusiness:contract_terminal_4",
                                 "sweetbusiness:contract_terminal_5",
                                 "sweetbusiness:shipping_crate"),
-                        () -> "minecraft:diamond", ServerConfig::validateItemId);
+                        () -> "minecraft:diamond", ConfigValidators::isResourceId);
         builder.pop();
 
         builder.push("mob_loot");
@@ -45,11 +43,5 @@ public final class ServerConfig {
         builder.pop();
 
         SPEC = builder.build();
-    }
-
-    private static boolean validateItemId(Object value) {
-        if (!(value instanceof String id)) return false;
-        int separator = id.indexOf(':');
-        return separator > 0 && separator < id.length() - 1 && ResourceLocation.tryParse(id) != null;
     }
 }

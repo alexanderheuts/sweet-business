@@ -8,6 +8,7 @@ import com.holysweet.sweetbusiness.contract.ContractRules;
 import com.holysweet.sweetbusiness.contract.offer.ContractOfferManager;
 import com.holysweet.sweetbusiness.contract.offer.DailyContractOffers;
 import com.holysweet.sweetbusiness.item.ContractItem;
+import com.holysweet.sweetbusiness.progression.LedgerOwnerResolver;
 import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.valuation.build.EconomyBuildManager;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -44,6 +45,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
     public static final int PLAYER_INVENTORY_X = 42;
     public static final int PLAYER_INVENTORY_Y = 158;
     public static final int HOTBAR_Y = 216;
+    private static final int STORAGE_X = 140;
 
     private final SimpleContainer previews = new SimpleContainer(Constants.DAILY_CONTRACT_OFFER_COUNT);
     private final DataSlot terminalTier = DataSlot.standalone();
@@ -96,17 +98,9 @@ public final class TerminalMenu extends AbstractContainerMenu {
         }
         addOfferSlots();
         IItemHandler storage = terminal == null ? new TerminalInventory(() -> {}) : terminal.getInventory();
-        addStorageSlot(storage, TerminalInventory.PAPER_SLOT, 140, 43);
-        addStorageSlot(storage, TerminalInventory.OUTPUT_SLOT, 140, 105);
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 9; column++) {
-                addSlot(new Slot(inventory, column + row * 9 + 9,
-                        PLAYER_INVENTORY_X + column * 18, PLAYER_INVENTORY_Y + row * 18));
-            }
-        }
-        for (int column = 0; column < 9; column++) {
-            addSlot(new Slot(inventory, column, PLAYER_INVENTORY_X + column * 18, HOTBAR_Y));
-        }
+        addStorageSlot(storage, TerminalInventory.PAPER_SLOT, 43);
+        addStorageSlot(storage, TerminalInventory.OUTPUT_SLOT, 105);
+        MenuSlots.addPlayerInventory(inventory, PLAYER_INVENTORY_X, PLAYER_INVENTORY_Y, HOTBAR_Y, this::addSlot);
     }
 
     private void addOfferSlots() {
@@ -128,8 +122,8 @@ public final class TerminalMenu extends AbstractContainerMenu {
         }
     }
 
-    private void addStorageSlot(IItemHandler storage, int index, int x, int y) {
-        addSlot(new SlotItemHandler(storage, index, x, y) {
+    private void addStorageSlot(IItemHandler storage, int index, int y) {
+        addSlot(new SlotItemHandler(storage, index, STORAGE_X, y) {
             @Override
             public void setChanged() {
                 super.setChanged();
@@ -165,7 +159,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
 
     public boolean canPrint(int index) {
         return isOfferSlot(index) && areOffersReady() && !isPrinting()
-                && index / Constants.CONTRACT_OFFERS_PER_TIER + Constants.MIN_CONTRACT_TIER <= getTerminalTier()
+                && DailyContractOffers.tierOf(index) <= getTerminalTier()
                 && slots.get(index).hasItem() && slots.get(PAPER_INDEX).getItem().is(Items.PAPER)
                 && !slots.get(OUTPUT_INDEX).hasItem();
     }
@@ -180,8 +174,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
         TerminalPrinter.Result result = displayedOffers == null || displayedOffers.day() != expectedDay
                 ? TerminalPrinter.Result.STALE_OFFER
                 : TerminalPrinter.start(player, terminal, expectedDay,
-                        index / Constants.CONTRACT_OFFERS_PER_TIER + Constants.MIN_CONTRACT_TIER,
-                        index % Constants.CONTRACT_OFFERS_PER_TIER, expectedContractId);
+                        DailyContractOffers.tierOf(index), DailyContractOffers.slotOf(index), expectedContractId);
         if (result != TerminalPrinter.Result.STARTED) {
             player.displayClientMessage(Component.translatable("message.sweetbusiness.terminal."
                     + result.name().toLowerCase(Locale.ROOT)), true);
@@ -199,7 +192,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
     private void refreshOffers() {
         if (terminal == null || !(owner instanceof ServerPlayer player) || !stillValid(player)) return;
         economyBuilding.set(EconomyBuildManager.getInstance().isBuilding(player.server) ? 1 : 0);
-        var current = ContractOfferManager.getOffers(player.server, player.getUUID()).orElse(null);
+        var current = ContractOfferManager.getOffers(player.server, LedgerOwnerResolver.resolve(player)).orElse(null);
         if (current == displayedOffers) return;
         displayedOffers = current;
         offersReady.set(current == null ? 0 : 1);
@@ -229,15 +222,18 @@ public final class TerminalMenu extends AbstractContainerMenu {
         if (!slot.hasItem()) return ItemStack.EMPTY;
         ItemStack stack = slot.getItem();
         ItemStack original = stack.copy();
-        boolean moved;
+        boolean moved = false;
         if (index == PAPER_INDEX || index == OUTPUT_INDEX) {
             moved = moveItemStackTo(stack, PLAYER_START, PLAYER_END, true);
-        } else if (stack.is(Items.PAPER)) {
-            moved = moveItemStackTo(stack, PAPER_INDEX, PAPER_INDEX + 1, false);
-        } else if (index < HOTBAR_START) {
-            moved = moveItemStackTo(stack, HOTBAR_START, PLAYER_END, false);
         } else {
-            moved = moveItemStackTo(stack, PLAYER_START, HOTBAR_START, false);
+            if (stack.is(Items.PAPER)) {
+                moved = moveItemStackTo(stack, PAPER_INDEX, PAPER_INDEX + 1, false);
+            }
+            if (!moved && !stack.isEmpty()) {
+                moved = index < HOTBAR_START
+                        ? moveItemStackTo(stack, HOTBAR_START, PLAYER_END, false)
+                        : moveItemStackTo(stack, PLAYER_START, HOTBAR_START, false);
+            }
         }
         if (!moved) return ItemStack.EMPTY;
         if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);

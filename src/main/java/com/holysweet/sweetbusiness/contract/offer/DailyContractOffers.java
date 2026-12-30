@@ -34,6 +34,12 @@ public record DailyContractOffers(long day, Map<Integer, Contract> availableOffe
         return new DailyContractOffers(day, remaining);
     }
 
+    DailyContractOffers withOffer(int tier, int slot, Contract contract) {
+        Map<Integer, Contract> updated = new HashMap<>(availableOffers);
+        updated.put(slotIndex(tier, slot), contract);
+        return new DailyContractOffers(day, updated);
+    }
+
     public static int slotIndex(int tier, int slot) {
         ContractRules.validateTier(tier);
         if (slot < 0 || slot >= Constants.CONTRACT_OFFERS_PER_TIER) {
@@ -42,9 +48,17 @@ public record DailyContractOffers(long day, Map<Integer, Contract> availableOffe
         return (tier - Constants.MIN_CONTRACT_TIER) * Constants.CONTRACT_OFFERS_PER_TIER + slot;
     }
 
+    public static int tierOf(int index) {
+        return Constants.MIN_CONTRACT_TIER + index / Constants.CONTRACT_OFFERS_PER_TIER;
+    }
+
+    public static int slotOf(int index) {
+        return index % Constants.CONTRACT_OFFERS_PER_TIER;
+    }
+
     static boolean isValidOffer(int index, Contract contract) {
         return index >= 0 && index < Constants.DAILY_CONTRACT_OFFER_COUNT
-                && contract.tier() == Constants.MIN_CONTRACT_TIER + index / Constants.CONTRACT_OFFERS_PER_TIER
+                && contract.tier() == tierOf(index)
                 && contract.lines().stream().allMatch(line -> line.deliveredQuantity() == 0);
     }
 }

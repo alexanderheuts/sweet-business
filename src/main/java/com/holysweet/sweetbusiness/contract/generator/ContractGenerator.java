@@ -47,13 +47,36 @@ public final class ContractGenerator {
             throw new IllegalArgumentException("Reward unit value must be finite and positive");
         }
         RandomGenerator random = new Random(seed);
-        ContractPlan plan = plan(tier, settings, random.nextLong());
-        var lines = DeliveryGenerator.generate(plan, craftableItems, random.nextLong());
-        if (lines.isEmpty()) return Optional.empty();
-
         var limits = settings.tier(tier);
-        double deliveryValue = lines.stream().mapToDouble(DeliveryLine::value).sum();
-        double rewardValue = Math.max(limits.minimumReward(), deliveryValue * (limits.rewardPercentage() / 100.0));
+        double acceptableMinimum = limits.minimumReward() * Constants.CONTRACT_MIN_REWARD_MARGIN;
+        List<DeliveryLine> bestLines = List.of();
+        double bestDeliveryValue = 0.0;
+
+        for (int attempt = 0; attempt < Constants.CONTRACT_MAX_GENERATION_ATTEMPTS; attempt++) {
+            ContractPlan plan = plan(tier, settings, random.nextLong());
+            var lines = DeliveryGenerator.generate(plan, craftableItems, random.nextLong());
+            if (lines.isEmpty()) continue;
+
+            double deliveryValue = lines.stream().mapToDouble(DeliveryLine::value).sum();
+            double earnedReward = deliveryValue * (limits.rewardPercentage() / 100.0);
+            if (earnedReward >= acceptableMinimum) {
+                double rewardValue = Math.max(limits.minimumReward(), earnedReward);
+                return buildContract(contractId, tier, lines, rewardItem, rewardUnitValue, rewardValue);
+            }
+            if (bestLines.isEmpty() || deliveryValue > bestDeliveryValue) {
+                bestLines = lines;
+                bestDeliveryValue = deliveryValue;
+            }
+        }
+        if (bestLines.isEmpty()) return Optional.empty();
+        // After exhausting retries, pay proportionally to the best attempt so small deliveries cannot claim full tier minimums.
+        double fallbackReward = bestDeliveryValue * (limits.rewardPercentage() / 100.0);
+        return buildContract(contractId, tier, bestLines, rewardItem, rewardUnitValue, fallbackReward);
+    }
+
+    private static Optional<Contract> buildContract(UUID contractId, int tier, List<DeliveryLine> lines,
+                                                    ResourceLocation rewardItem, double rewardUnitValue,
+                                                    double rewardValue) {
         double quantity = Math.max(1, Math.ceil(rewardValue / rewardUnitValue));
         if (!Double.isFinite(quantity) || quantity > Integer.MAX_VALUE
                 || !Double.isFinite(quantity * rewardUnitValue)) return Optional.empty();

@@ -139,7 +139,7 @@ public final class TreeFeatureDiscoverer {
             Set<BlockState> mature = new HashSet<>();
             for (BlockState state : states) {
                 if (state.getBlock() instanceof MangrovePropaguleBlock) {
-                    mature.add(state.setValue(MangrovePropaguleBlock.AGE, 4));
+                    mature.add(state.setValue(MangrovePropaguleBlock.AGE, MangrovePropaguleBlock.MAX_AGE));
                 }
             }
             states.addAll(mature);
@@ -182,7 +182,7 @@ public final class TreeFeatureDiscoverer {
                 case "minecraft:beehive" ->
                         parts.computeIfAbsent(Part.DECORATION, key -> new HashSet<>()).add(Blocks.BEE_NEST.defaultBlockState());
                 case "minecraft:cocoa" -> {
-                    for (int age = 0; age <= 2; age++) {
+                    for (int age = 0; age <= CocoaBlock.MAX_AGE; age++) {
                         parts.computeIfAbsent(Part.DECORATION, key -> new HashSet<>())
                                 .add(Blocks.COCOA.defaultBlockState().setValue(CocoaBlock.AGE, age));
                     }
@@ -195,6 +195,6 @@ public final class TreeFeatureDiscoverer {
     }
 
     private static String describe(Throwable exception) {
-        return exception.getClass().getName() + ": " + exception.getMessage();
+        return DiscoveryWork.describeFailure(exception);
     }
 }

@@ -9,7 +9,6 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -36,8 +35,7 @@ public final class ShippingCrateBlockEntity extends BlockEntity {
     }
 
     public boolean isUsableBy(Player player) {
-        return !isRemoved() && level != null && level.getPlayerByUUID(player.getUUID()) == player
-                && Container.stillValidBlockEntity(this, player);
+        return BlockEntityAccess.isUsableBy(this, player);
     }
 
     boolean canAcceptDelivery(ItemStack offered) {

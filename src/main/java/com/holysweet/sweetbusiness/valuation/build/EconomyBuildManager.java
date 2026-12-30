@@ -85,7 +85,10 @@ public final class EconomyBuildManager {
                             build.calculation = worker.submit(() -> calculate(build, inputs));
                         }))
                 .whenComplete((ignored, failure) -> {
-                    if (failure != null) build.failure = failure;
+                    if (failure != null) {
+                        build.failure = failure;
+                        build.queue.cancel();
+                    }
                 });
     }
 
@@ -153,7 +156,7 @@ public final class EconomyBuildManager {
         active = null;
         build.cancel();
         logReport(lastReport);
-        LOGGER.error("Economy build failed: {}", describe(build.failure));
+        LOGGER.error("Economy build failed: {}", describe(build.failure), build.failure);
         boolean retained = ValuationEngine.getInstance().getEconomy().isPresent();
         broadcast(Component.translatable(retained ? "message.sweetbusiness.economy.failed_retained"
                 : "message.sweetbusiness.economy.failed"));
@@ -162,6 +165,12 @@ public final class EconomyBuildManager {
     public Optional<EconomyBuildMetrics.Report> report(MinecraftServer server) {
         if (this.server != server) return Optional.empty();
         return Optional.ofNullable(active == null ? lastReport : active.metrics.snapshot("building"));
+    }
+
+    public boolean submitDiagnostic(MinecraftServer server, Runnable task) {
+        if (this.server != server || worker == null || worker.isShutdown()) return false;
+        worker.submit(task);
+        return true;
     }
 
     public boolean isBuilding(MinecraftServer server) {

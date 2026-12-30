@@ -21,7 +21,6 @@
   "block.sweetbusiness.contract_terminal_5": "Contract Terminal V",
   "screen.sweetbusiness.terminal.offers": "Daily offers",
   "screen.sweetbusiness.terminal.tier": "Terminal tier: %s",
-  "screen.sweetbusiness.terminal.hover": "Hover over a contract to inspect its deliveries and reward.",
   "screen.sweetbusiness.terminal.unavailable": "Offers are not available yet.",
   "screen.sweetbusiness.terminal.refresh": "New offers each Minecraft day.",
   "screen.sweetbusiness.terminal.locked": "Requires a tier %s terminal.",

@@ -32,7 +32,7 @@ public final class EntityLootSimulator {
     public CompletableFuture<Map<Item, Double>> simulate(Mob mob, LootTable table, int iterations,
             DiscoveryWork work, String source) {
         return work.submit(source + " | loot context", () -> context(mob))
-                .thenCompose(params -> LootSimulator.getInstance().simulate(table, params, iterations, work, source));
+                .thenCompose(params -> LootSimulator.simulate(table, params, iterations, work, source));
     }
 
     private LootParams context(Mob mob) {

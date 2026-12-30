@@ -2,7 +2,7 @@ package com.holysweet.sweetbusiness.valuation;
 
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeInput;
 import com.holysweet.sweetbusiness.discovery.recipe.RecipeKey;
-import com.holysweet.sweetbusiness.discovery.recipe.RecipeTypeDiscoverer.RecipeTypeProperties;
+import com.holysweet.sweetbusiness.evaluation.recipe.RecipeTypeEvaluator.RecipeTypeProperties;
 import com.holysweet.sweetbusiness.evaluation.entity.EntityTierEvaluator.EntityTier;
 import com.holysweet.sweetbusiness.evaluation.renewable.CropEvaluator.CropEvaluation;
 import com.holysweet.sweetbusiness.evaluation.renewable.TreeEvaluator.TreeEvaluation;
@@ -108,7 +108,7 @@ public record EconomyInputs(Map<Item, ConfiguredAnchor> configuredAnchors, List<
         }
 
         private ProcessingTax tax(RecipeTypeProperties properties) {
-            return new ProcessingTax(baseBonus, tierBonuses.get(properties.techTier()),
+            return new ProcessingTax(baseBonus, tierBonuses.getOrDefault(properties.techTier(), 0.0),
                     properties.isManual() ? manualBonus : 0.0);
         }
     }

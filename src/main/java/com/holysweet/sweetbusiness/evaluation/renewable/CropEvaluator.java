@@ -30,6 +30,12 @@ public final class CropEvaluator {
 
     public static Map<Item, CropEvaluation> evaluateCrops(DiscoveryResult discovery) {
         reportFailures(discovery);
+        Map<Item, CropEvaluation> crops = evaluate(discovery);
+        LOGGER.info("Evaluated crops: {}", crops.size());
+        return crops;
+    }
+
+    public static Map<Item, CropEvaluation> evaluate(DiscoveryResult discovery) {
         Map<Item, CropEvaluation> crops = new HashMap<>();
         discovery.crops().forEach((plantingItem, properties) -> {
             Set<Item> harvest = new HashSet<>();
@@ -40,7 +46,6 @@ public final class CropEvaluator {
             crops.put(plantingItem, new CropEvaluation(harvest, natural,
                     natural ? Constants.BASE_TECH_LEVEL : Constants.UNKNOWN_TECH_LEVEL, true, properties.seedRecipes()));
         });
-        LOGGER.info("Evaluated crops: {}", crops.size());
         return Map.copyOf(crops);
     }
 

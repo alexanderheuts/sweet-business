@@ -60,11 +60,12 @@ final class ProductionTrace {
             send(source, indent + "  Assembly: " + assembly.loops() + " loops x " + assembly.stepsPerLoop() + " steps");
             for (var operation : assembly.operations()) {
                 var properties = operation.processing().properties();
-                send(source, String.format(Locale.ROOT,
+                CommandSupport.sendFormatted(source,
                         "%s    Loop %d, step %d: %s | Tier: %d | %s | Heat: %s | +%.2f%% | %.8f -> %.8f",
                         indent, operation.loop(), operation.step(), operation.recipeType(), properties.techTier(),
-                        properties.isManual() ? "manual" : "industrial", operation.processing().route().heat(),
-                        operation.markupPercentage(), operation.costBeforeMarkup(), operation.costAfterMarkup()));
+                        properties.isManual() ? "manual" : "industrial",
+                        operation.processing().route().heat().name().toLowerCase(Locale.ROOT),
+                        operation.markupPercentage(), operation.costBeforeMarkup(), operation.costAfterMarkup());
                 for (var ingredient : operation.ingredients()) send(source, String.format(Locale.ROOT,
                         "%s      Added: %dx %s | Net cost: %.8f%s", indent, ingredient.amount(),
                         BuiltInRegistries.ITEM.getKey(ingredient.item()), ingredient.cost(),

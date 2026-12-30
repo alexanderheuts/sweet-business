@@ -1,5 +1,6 @@
 package com.holysweet.sweetbusiness.discovery.fluid;
 
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
 import com.holysweet.sweetbusiness.discovery.worldgen.BlockPlacementDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.GeneratorTerrainDiscoverer;
 import com.holysweet.sweetbusiness.discovery.worldgen.StructureBlockDiscoverer;
@@ -111,7 +112,6 @@ public final class FluidDiscoverer {
     }
 
     private static void addFailure(Map<Fluid, Set<String>> failures, Fluid fluid, Throwable exception) {
-        failures.computeIfAbsent(fluid, ignored -> new HashSet<>()).add(
-                exception.getClass().getName() + ": " + exception.getMessage());
+        failures.computeIfAbsent(fluid, ignored -> new HashSet<>()).add(DiscoveryWork.describeFailure(exception));
     }
 }

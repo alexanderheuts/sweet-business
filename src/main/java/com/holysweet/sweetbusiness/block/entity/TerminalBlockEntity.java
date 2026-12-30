@@ -1,10 +1,11 @@
 package com.holysweet.sweetbusiness.block.entity;
 
-import net.minecraft.core.BlockPos;
+import com.holysweet.sweetbusiness.contract.offer.ContractOfferManager;
+import com.holysweet.sweetbusiness.item.ContractItem;
 import com.holysweet.sweetbusiness.util.Constants;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -12,12 +13,19 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
 
 public final class TerminalBlockEntity extends BlockEntity {
+
+    record PendingOffer(UUID ledgerId, long day, int tier, int slot) {}
 
     private final TerminalInventory inventory = new TerminalInventory(this::setChanged);
     private ItemStack pendingContract = ItemStack.EMPTY;
     private ItemStack reservedPaper = ItemStack.EMPTY;
+    @Nullable
+    private PendingOffer pendingOffer;
     private int printProgress;
 
     public TerminalBlockEntity(BlockPos pos, BlockState state) {
@@ -29,8 +37,7 @@ public final class TerminalBlockEntity extends BlockEntity {
     }
 
     public boolean isUsableBy(Player player) {
-        return !isRemoved() && level != null && level.getPlayerByUUID(player.getUUID()) == player
-                && Container.stillValidBlockEntity(this, player);
+        return BlockEntityAccess.isUsableBy(this, player);
     }
 
     public boolean isPrinting() {
@@ -41,9 +48,10 @@ public final class TerminalBlockEntity extends BlockEntity {
         return printProgress;
     }
 
-    void startPrinting(ItemStack contract) {
+    void startPrinting(ItemStack contract, PendingOffer offer) {
         reservedPaper = inventory.extractItem(TerminalInventory.PAPER_SLOT, 1, false);
         pendingContract = contract;
+        pendingOffer = offer;
         printProgress = 0;
         setChanged();
     }
@@ -58,6 +66,7 @@ public final class TerminalBlockEntity extends BlockEntity {
             ItemStack finished = pendingContract;
             pendingContract = ItemStack.EMPTY;
             reservedPaper = ItemStack.EMPTY;
+            pendingOffer = null;
             printProgress = 0;
             inventory.setStackInSlot(TerminalInventory.OUTPUT_SLOT, finished);
         }
@@ -72,9 +81,15 @@ public final class TerminalBlockEntity extends BlockEntity {
         if (!reservedPaper.isEmpty()) {
             Containers.dropItemStack(level, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(), reservedPaper);
         }
-        // An interrupted process refunds its input, never its unfinished output.
+        if (pendingOffer != null && level.getServer() != null) {
+            PendingOffer offer = pendingOffer;
+            ContractItem.getContract(pendingContract).ifPresent(contract ->
+                    ContractOfferManager.restoreOffer(level.getServer(), offer.ledgerId(), offer.day(),
+                            offer.tier(), offer.slot(), contract));
+        }
         pendingContract = ItemStack.EMPTY;
         reservedPaper = ItemStack.EMPTY;
+        pendingOffer = null;
         printProgress = 0;
         setChanged();
     }
@@ -87,6 +102,15 @@ public final class TerminalBlockEntity extends BlockEntity {
         inventory.deserializeNBT(registries, contents);
         pendingContract = ItemStack.parseOptional(registries, tag.getCompound("pending_contract"));
         reservedPaper = ItemStack.parseOptional(registries, tag.getCompound("reserved_paper"));
+        pendingOffer = null;
+        if (isPrinting() && tag.contains("pending_offer", CompoundTag.TAG_COMPOUND)) {
+            CompoundTag offerTag = tag.getCompound("pending_offer");
+            if (offerTag.hasUUID("ledger_id") && offerTag.contains("day", CompoundTag.TAG_LONG)
+                    && offerTag.contains("tier", CompoundTag.TAG_INT) && offerTag.contains("slot", CompoundTag.TAG_INT)) {
+                pendingOffer = new PendingOffer(offerTag.getUUID("ledger_id"), offerTag.getLong("day"),
+                        offerTag.getInt("tier"), offerTag.getInt("slot"));
+            }
+        }
         printProgress = isPrinting() ? Math.clamp(tag.getInt("print_progress"), 0, Constants.CONTRACT_PRINT_TICKS) : 0;
     }
 
@@ -96,6 +120,14 @@ public final class TerminalBlockEntity extends BlockEntity {
         tag.put("inventory", inventory.serializeNBT(registries));
         tag.put("pending_contract", pendingContract.saveOptional(registries));
         tag.put("reserved_paper", reservedPaper.saveOptional(registries));
+        if (pendingOffer != null) {
+            CompoundTag offerTag = new CompoundTag();
+            offerTag.putUUID("ledger_id", pendingOffer.ledgerId());
+            offerTag.putLong("day", pendingOffer.day());
+            offerTag.putInt("tier", pendingOffer.tier());
+            offerTag.putInt("slot", pendingOffer.slot());
+            tag.put("pending_offer", offerTag);
+        }
         tag.putInt("print_progress", printProgress);
     }
 }

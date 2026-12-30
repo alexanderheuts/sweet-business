@@ -4,7 +4,6 @@ import com.holysweet.sweetbusiness.discovery.fluid.FluidDiscoverer;
 import com.holysweet.sweetbusiness.evaluation.fluid.FluidEvaluator;
 import com.holysweet.sweetbusiness.util.Constants;
 import com.holysweet.sweetbusiness.valuation.EconomyResult;
-import com.holysweet.sweetbusiness.valuation.ValuationEngine;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -37,11 +36,8 @@ public final class FluidCommand {
     }
 
     private static int execute(CommandContext<CommandSourceStack> context, boolean trace, int tier) {
-        var snapshot = ValuationEngine.getInstance().getEconomy();
-        if (snapshot.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Economy data is unavailable."));
-            return 0;
-        }
+        var snapshot = CommandSupport.requireEconomy(context.getSource());
+        if (snapshot.isEmpty()) return 0;
         var id = ResourceLocationArgument.getId(context, "fluid");
         if (!BuiltInRegistries.FLUID.containsKey(id)) {
             context.getSource().sendFailure(Component.literal("Unknown fluid: " + id));

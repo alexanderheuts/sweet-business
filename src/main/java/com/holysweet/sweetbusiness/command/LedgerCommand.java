@@ -1,5 +1,6 @@
 package com.holysweet.sweetbusiness.command;
 
+import com.holysweet.sweetbusiness.progression.LedgerOwnerResolver;
 import com.holysweet.sweetbusiness.progression.LedgerSavedData;
 import com.holysweet.sweetbusiness.progression.CraftableSetManager;
 import com.mojang.brigadier.Command;
@@ -23,7 +24,7 @@ public class LedgerCommand {
     private static int execute(CommandContext<CommandSourceStack> context, boolean includeCraftables) throws CommandSyntaxException {
         var source = context.getSource();
         var player = source.getPlayerOrException();
-        var ledger = LedgerSavedData.get(source.getServer()).getLedger(player.getUUID());
+        var ledger = LedgerSavedData.get(source.getServer()).getLedger(LedgerOwnerResolver.resolve(player));
 
         String craftableSummary = includeCraftables
                 ? " | CraftableSet: " + CraftableSetManager.getInstance()

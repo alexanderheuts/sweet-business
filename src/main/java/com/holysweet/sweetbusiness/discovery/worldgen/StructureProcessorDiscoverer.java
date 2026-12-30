@@ -1,5 +1,7 @@
 package com.holysweet.sweetbusiness.discovery.worldgen;
 
+import com.holysweet.sweetbusiness.discovery.DiscoveryWork;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.DynamicOps;
@@ -9,6 +11,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.valueproviders.IntProvider;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.HashSet;
@@ -36,7 +40,7 @@ public final class StructureProcessorDiscoverer {
             try {
                 outputs = applyProcessor(outputs, processor.getAsJsonObject(), ops, failures);
             } catch (RuntimeException | LinkageError exception) {
-                failures.add(exception.getClass().getName() + ": " + exception.getMessage());
+                failures.add(DiscoveryWork.describeFailure(exception));
             }
         }
         return new DiscoveryResult(outputs, failures);
@@ -56,7 +60,23 @@ public final class StructureProcessorDiscoverer {
                 }
                 yield outputs;
             }
-            case "minecraft:nop", "minecraft:gravity", "minecraft:protected_blocks" -> states;
+            case "minecraft:nop", "minecraft:gravity", "minecraft:protected_blocks",
+                 "minecraft:block_age", "minecraft:blackstone_replace", "minecraft:lava_submerged_block" -> states;
+            case "minecraft:jigsaw_replacement" -> {
+                Set<BlockState> remaining = new HashSet<>(states);
+                remaining.removeIf(state -> state.is(Blocks.JIGSAW));
+                yield remaining;
+            }
+            case "minecraft:block_ignore" -> {
+                if (!processor.has("blocks")) yield states;
+                Set<Block> ignored = new HashSet<>();
+                for (JsonElement element : processor.getAsJsonArray("blocks")) {
+                    ignored.add(BlockState.CODEC.parse(ops, element).getOrThrow().getBlock());
+                }
+                Set<BlockState> remaining = new HashSet<>(states);
+                remaining.removeIf(state -> ignored.contains(state.getBlock()));
+                yield remaining;
+            }
             case "minecraft:block_rot" -> {
                 if (processor.get("integrity").getAsDouble() <= 0) {
                     if (!processor.has("rottable_blocks")) yield Set.of();
@@ -86,14 +106,22 @@ public final class StructureProcessorDiscoverer {
                 if (input == Match.NEVER) continue;
                 Match location = matchLocation(rule.getAsJsonObject("location_predicate"), failures);
                 if (location == Match.NEVER) continue;
-                if (rule.has("position_predicate") && !rule.getAsJsonObject("position_predicate")
-                        .get("predicate_type").getAsString().equals("minecraft:always_true")) {
-                    failures.add("Unsupported structure rule position predicate: " + rule.get("position_predicate"));
-                    continue;
+                Match position = Match.ALWAYS;
+                if (rule.has("position_predicate")) {
+                    String posType = rule.getAsJsonObject("position_predicate").get("predicate_type").getAsString();
+                    position = switch (posType) {
+                        case "minecraft:always_true" -> Match.ALWAYS;
+                        case "minecraft:linear_pos", "minecraft:axis_aligned_linear_pos" -> Match.POSSIBLE;
+                        default -> {
+                            failures.add("Unsupported structure rule position predicate: " + rule.get("position_predicate"));
+                            yield Match.NEVER;
+                        }
+                    };
+                    if (position == Match.NEVER) continue;
                 }
                 outputs.add(BlockState.CODEC.parse(ops, rule.get("output_state")).getOrThrow());
                 // Rules select the first match; guaranteed matches exclude later rules and the original state.
-                if (input == Match.ALWAYS && location == Match.ALWAYS) {
+                if (input == Match.ALWAYS && location == Match.ALWAYS && position == Match.ALWAYS) {
                     unchanged = false;
                     break;
                 }
