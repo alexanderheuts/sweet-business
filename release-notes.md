@@ -29,6 +29,8 @@
   - Removed an unused translation entry from `en_us.json`.
 
 ### Improved
+- **Shipping Crate redstone & feedback:** Shipping Crates now emit a comparator signal based on delivered contract value (`0` when empty, `1–14` while in progress, and `15` when complete). Automated deliveries also play subtle insert sounds and puffs (rate-limited so fast belts stay pleasant), with a celebratory chime and particles when a contract completes.
+- **Create Display Link support:** When Create is installed, Display Links attached to a Shipping Crate can show either **Contract Progress** (percentage or progress bar mode) or **Contract Manifest** (each requested item with delivered/required counts).
 - **Manual vs. industrial item limits in contracts:** Contracts now apply separate per-tier quantity limits for manual items (`maximumManualItemsPerLine` in `sweetbusiness-contracts.toml`, defaulting to `64 / 128 / 256 / 512 / 512` across tiers 1–5) alongside the larger limits for industrial (bulk-farmable) items. An item counts as industrial for a contract if either its baseline route or a manufacturing route at or below that contract's tier can be automated.
 - **Smarter contract item selection:** When filling a contract line, generation now prefers eligible items whose capped stack can actually meet the line's value target (falling back to the highest-capacity options if none can), while still strictly excluding items from higher tiers than the contract.
 - **Custom textures:** Added custom textures for the Shipping Crate, all five Contract Terminal tiers, and the Contract item.

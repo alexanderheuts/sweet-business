@@ -53,5 +53,9 @@
   "message.sweetbusiness.economy.failed": "Economy build failed. Contract generation is unavailable; see the server log.",
   "message.sweetbusiness.economy.failed_retained": "Economy rebuild failed. The previous economy was retained; see the server log.",
   "message.sweetbusiness.economy.unavailable": "Economy is not ready. Contract generation is unavailable.",
-  "screen.sweetbusiness.terminal.building": "Economy is building..."
+  "screen.sweetbusiness.terminal.building": "Economy is building...",
+  "sweetbusiness.display_source.contract_progress": "Contract Progress",
+  "sweetbusiness.display_source.contract_manifest": "Contract Manifest",
+  "display_source.sweetbusiness.no_contract": "No contract",
+  "display_source.sweetbusiness.complete": "Complete"
 }

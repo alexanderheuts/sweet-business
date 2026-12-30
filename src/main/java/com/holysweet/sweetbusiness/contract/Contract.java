@@ -21,6 +21,17 @@ public record Contract(UUID id, int tier, List<DeliveryLine> lines, ContractRewa
         return lines.stream().mapToDouble(DeliveryLine::value).sum();
     }
 
+    public double deliveredValue() {
+        return lines.stream().mapToDouble(line -> line.deliveredQuantity() * line.unitValue()).sum();
+    }
+
+    public double completionProgress() {
+        if (isComplete()) return 1.0;
+        double total = totalValue();
+        if (total <= 0.0) return 0.0;
+        return Math.clamp(deliveredValue() / total, 0.0, 1.0);
+    }
+
     public double rewardValue() {
         return reward.value();
     }

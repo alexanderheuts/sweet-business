@@ -62,9 +62,23 @@ public final class ShippingCrateBlock extends HorizontalDirectionalBlock impleme
     }
 
     @Override
+    protected boolean hasAnalogOutputSignal(@NotNull BlockState state) {
+        return true;
+    }
+
+    @Override
+    protected int getAnalogOutputSignal(@NotNull BlockState state, @NotNull Level level, @NotNull BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof ShippingCrateBlockEntity crate
+                ? crate.getComparatorSignal() : 0;
+    }
+
+    @Override
     protected void onRemove(@NotNull BlockState state, @NotNull Level level, @NotNull BlockPos pos,
                             @NotNull BlockState newState, boolean movedByPiston) {
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof ShippingCrateBlockEntity crate) crate.dropContract();
+        if (!state.is(newState.getBlock())) {
+            if (level.getBlockEntity(pos) instanceof ShippingCrateBlockEntity crate) crate.dropContract();
+            level.updateNeighbourForOutputSignal(pos, this);
+        }
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
 }

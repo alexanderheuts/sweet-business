@@ -10,6 +10,7 @@ import com.holysweet.sweetbusiness.config.ValuationConfig;
 import com.holysweet.sweetbusiness.event.ContractLootEventHandler;
 import com.holysweet.sweetbusiness.event.LedgerEventHandler;
 import com.holysweet.sweetbusiness.event.ServerEventHandler;
+import com.holysweet.sweetbusiness.integration.DisplayIntegrations;
 import com.holysweet.sweetbusiness.item.ModDataComponents;
 import com.holysweet.sweetbusiness.item.ModItems;
 import com.holysweet.sweetbusiness.menu.ModMenus;
@@ -42,6 +43,7 @@ public class SweetBusiness {
         modEventBus.addListener(ModPayloads::register);
         modEventBus.addListener(ModBlockEntities::registerCapabilities);
         modEventBus.addListener(SweetBusiness::onConfigReloading);
+        DisplayIntegrations.register(modEventBus);
 
         NeoForge.EVENT_BUS.register(new ServerEventHandler());
         NeoForge.EVENT_BUS.register(new LedgerEventHandler());
